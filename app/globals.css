@@ -612,3 +612,17 @@ main > :nth-last-child(2) { margin-bottom: 32px; }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after {transition:none!important;scroll-behavior:auto!important;}}
 
 .edit-action, .section[id] {scroll-margin-top:96px;}
+
+.environment-tag { flex:none; color:var(--verve-warning); font-size:.72rem; font-weight:600; border:1px solid var(--verve-divider); border-radius:6px; padding:4px 8px; }
+@media(max-width:800px) {
+  .environment-tag { order:4; text-align:center; flex-basis:100%; padding:2px 6px; }
+}
+
+@media(max-width:800px) {
+  .restored .page-title { margin-bottom:16px; }
+  .restored .page-title + .section { margin-top:14px; }
+  .restored .mobile-nav summary { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; }
+  .menu-label { font-size:.65rem; }
+}
+
+@media(max-width:800px){.restored .mobile-bottom.partner-bottom {grid-template-columns:repeat(3,minmax(0,1fr));}}

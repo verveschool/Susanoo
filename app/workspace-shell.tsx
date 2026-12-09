@@ -65,6 +65,7 @@ export function Shell({
   member: Membership;
   partner?: string;
 }) {
+  const synthetic=backendConfig()?.mode==="synthetic";
   const navigation = menus[view].map((key) => (
     <Link
       prefetch={false}
@@ -115,15 +116,16 @@ export function Shell({
                 </Link>
               ))}
           </nav>
+          {synthetic&&<span className="environment-tag" role="note">Synthetic test · no live data</span>}
           <form className="account" action={signOut}>
             <button className="outline" aria-label="Sign out"><LogOut size={16} strokeWidth={1.8} aria-hidden="true"/><span>Sign out</span></button>
           </form>
         </header>
         <main id="content" tabIndex={-1}>
-          {backendConfig()?.mode==="synthetic"&&<p className="synthetic-notice notice" role="note"><strong>Synthetic test workspace.</strong> Isolated fictional records; do not enter real information.</p>}
+          {synthetic&&<p className="synthetic-notice notice" role="note"><strong>Synthetic test workspace.</strong> Isolated fictional records; do not enter real information.</p>}
           {children}
         </main>
-        <nav className="mobile-bottom" aria-label="Quick navigation">
+        <nav className={"mobile-bottom"+(view==="partner"?" partner-bottom":"")} aria-label="Quick navigation">
           {(view==="executive"?["overview","actions","requirements","placements","finance"]:view==="team"?["overview","actions","submissions","calendar","candidates"]:menus.partner).map((key) => (
             <Link
               prefetch={false}
