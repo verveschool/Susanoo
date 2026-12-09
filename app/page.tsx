@@ -10,7 +10,8 @@ import { currentRequirementStates } from "../lib/operational-records";
 import {Calendar} from "./calendar";
 import { ScoutWorkspace, PartnerWorkspace } from "./role-views";
 import { randomUUID } from "node:crypto";
-import { save, signIn, signOut } from "./operations";
+import { save } from "./operations";
+import { SignInForm, SignOutButton } from "./account-controls";
 import {
   isSection,
   backendConfig, workflowReady, validId, directory,
@@ -86,27 +87,7 @@ export default async function Home({
           <h1>VerveSchool Workspace</h1>
           <p>Sign in with your workspace account.</p>
           {config.mode==="synthetic"&&<p className="notice synthetic-notice">Synthetic test workspace. Only fictional records; do not enter real information.</p>}
-          <form action={signIn}>
-            <label className="field">
-              Email
-              <input
-                name="email"
-                type="email"
-                autoComplete="username"
-                required
-              />
-            </label>
-            <label className="field">
-              Password
-              <input
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-              />
-            </label>
-            <SaveButton>Sign in</SaveButton>
-          </form>
+          <SignInForm />
           {notice&&<p role="status" className="notice">{notice}</p>}
         </section>
       </main>
@@ -119,9 +100,7 @@ export default async function Home({
         <section className="card entry">
           <h1>Workspace access required</h1>
           <p>Ask your workspace administrator to enable your account.</p>
-          <form action={signOut}>
-            <button className="outline">Sign out</button>
-          </form>
+          <SignOutButton />
         </section>
       </main>
     );

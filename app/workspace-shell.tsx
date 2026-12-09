@@ -1,9 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { sections, backendConfig, type Membership } from "../lib/workspace";
-import { signOut } from "./operations";
+import { SignOutButton } from "./account-controls";
 import { MobileMenu } from "./mobile-menu";
-import { LayoutDashboard, CheckSquare, Building2, BriefcaseBusiness, UsersRound, FileText, CalendarDays, UserCheck, Wallet, Receipt, ShieldCheck, LogOut, ChevronRight } from "lucide-react";
+import { LayoutDashboard, CheckSquare, Building2, BriefcaseBusiness, UsersRound, FileText, CalendarDays, UserCheck, Wallet, Receipt, ShieldCheck, ChevronRight } from "lucide-react";
 
 const icons: Record<string, typeof LayoutDashboard> = {
   overview: LayoutDashboard, actions: CheckSquare, partners: Building2,
@@ -117,9 +117,7 @@ export function Shell({
               ))}
           </nav>
           {synthetic&&<span className="environment-tag" role="note">Synthetic test · no live data</span>}
-          <form className="account" action={signOut}>
-            <button className="outline" aria-label="Sign out"><LogOut size={16} strokeWidth={1.8} aria-hidden="true"/><span>Sign out</span></button>
-          </form>
+          <SignOutButton className="account" />
         </header>
         <main id="content" tabIndex={-1}>
           {synthetic&&<p className="synthetic-notice notice" role="note"><strong>Synthetic test workspace.</strong> Isolated fictional records; do not enter real information.</p>}

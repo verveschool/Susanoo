@@ -11,34 +11,31 @@ import {
   sessionCookie,
 } from "../lib/workspace";
 
-export async function signIn(form: FormData) {
-  if(!backendConfig())redirect("/");
-  const res = await request("/auth/v1/token?grant_type=password", undefined, {
-    email: String(form.get("email")).trim(),
-    password: String(form.get("password")),
-  });
-  if (!res.ok) redirect("/?notice=signin");
-  const { access_token, expires_in } = await res.json();
-  (await cookies()).set(sessionCookie, access_token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production" && !backendConfig()?.endpoint.startsWith("http://127.0.0.1"),
-    sameSite: "lax",
-    path: "/",
-    maxAge: expires_in,
-  });
-  revalidatePath("/");
-  redirect("/?section=overview");
+export async function signIn(form: FormData):Promise<{error:string;href?:string}> {
+  const config=backendConfig();
+  if(!config)return {error:"Workspace backend is unavailable."};
+  const email=String(form.get("email")??"").trim(),password=String(form.get("password")??"");
+  if(!email||!password||email.length>254||password.length>4096)return {error:"Check your email and password."};
+  try{
+    const res=await request("/auth/v1/token?grant_type=password",undefined,{email,password});
+    if(!res.ok)return {error:"Check your email and password and try again."};
+    const {access_token,expires_in}=await res.json();
+    if(typeof access_token!=="string"||typeof expires_in!=="number"||expires_in<=0)return {error:"Sign-in could not be completed."};
+    (await cookies()).set(sessionCookie,access_token,{
+      httpOnly:true,secure:process.env.NODE_ENV==="production"&&!(config.mode==="synthetic"&&config.endpoint.startsWith("http://127.0.0.1")),
+      sameSite:"lax",path:"/",maxAge:expires_in,
+    });
+    revalidatePath("/");
+    return {error:"",href:"/?section=overview"};
+  }catch{return {error:"Workspace connection unavailable. Try again."};}
 }
 
-export async function signOut() {
-  const token = await session();
+export async function signOut():Promise<{error:string;href?:string}> {
+  const token=await session();
   (await cookies()).delete(sessionCookie);
-  if (token)
-    await request("/auth/v1/logout?scope=local", token, {}, "POST").catch(
-      () => undefined,
-    );
+  if(token)await request("/auth/v1/logout?scope=local",token,{},"POST").catch(()=>undefined);
   revalidatePath("/");
-  redirect("/?signed_out=1");
+  return {error:"",href:"/?signed_out=1"};
 }
 
 export async function save(form: FormData) {
