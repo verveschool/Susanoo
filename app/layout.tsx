@@ -5,6 +5,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: product.workspaceName,
   description: 'Private hiring operations for VerveSchool.',
+  robots: {index:false,follow:false},
 };
 
 export default function Layout({ children }: { children: React.ReactNode }) {

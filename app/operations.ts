@@ -1,8 +1,10 @@
 "use server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import {
   isSection,
+  validId, workflowReady, backendConfig,
   membership,
   request,
   session,
@@ -10,6 +12,7 @@ import {
 } from "../lib/workspace";
 
 export async function signIn(form: FormData) {
+  if(!backendConfig())redirect("/");
   const res = await request("/auth/v1/token?grant_type=password", undefined, {
     email: String(form.get("email")).trim(),
     password: String(form.get("password")),
@@ -18,12 +21,13 @@ export async function signIn(form: FormData) {
   const { access_token, expires_in } = await res.json();
   (await cookies()).set(sessionCookie, access_token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: process.env.NODE_ENV === "production" && !backendConfig()?.endpoint.startsWith("http://127.0.0.1"),
     sameSite: "lax",
     path: "/",
     maxAge: expires_in,
   });
-  redirect("/");
+  revalidatePath("/");
+  redirect("/?section=overview");
 }
 
 export async function signOut() {
@@ -33,7 +37,8 @@ export async function signOut() {
     await request("/auth/v1/logout?scope=local", token, {}, "POST").catch(
       () => undefined,
     );
-  redirect("/");
+  revalidatePath("/");
+  redirect("/?signed_out=1");
 }
 
 export async function save(form: FormData) {
@@ -43,6 +48,8 @@ export async function save(form: FormData) {
   if (!token) redirect("/?notice=expired");
   const member = await membership(token);
   if (!member || member.role === "partner") redirect("/");
+  if(member.role==="scout"&&!["candidates","submissions","interviews","actions"].includes(table))redirect("/?notice=failed");
+  if(table==="actions"&&await workflowReady(token))redirect("/?section=actions&add=1");
   const fields = {
     partners: ["name"],
     candidates: ["name"],
@@ -58,6 +65,7 @@ export async function save(form: FormData) {
     "&section=" +
     table;
   const values: Record<string, string> = { id: String(form.get("request_id")) };
+  if(!validId(values.id))redirect(destination+"&add=1&notice=invalid");
   if (
     member.scout_id &&
     ["candidates", "submissions", "actions"].includes(table)
@@ -78,7 +86,7 @@ export async function save(form: FormData) {
   }
   for (const field of fields) {
     const value = String(form.get(field) ?? "").trim();
-    if (!value) redirect(destination + "&add=1&notice=invalid");
+    if (!value || value.length>200 || (field.endsWith("_id")&&!validId(value))) redirect(destination + "&add=1&notice=invalid");
     if(field==="scheduled_at"){
       if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)||Number.isNaN(Date.parse(value+":00+05:30")))redirect(destination+"&add=1&notice=invalid");
       values[field]=new Date(value+":00+05:30").toISOString();
@@ -102,22 +110,16 @@ export async function save(form: FormData) {
 export async function completeAction(form: FormData) {
   const token = await session();
   if (!token) redirect("/?notice=expired");
-  const id = String(form.get("id"));
-  if (!/^[a-f0-9-]{36}$/i.test(id)) throw new Error("Invalid action");
-  const res = await request(
-    "/rest/v1/actions?id=eq." + id,
-    token,
-    { complete: true },
-    "PATCH",
-  );
-  redirect(
-    "/?view=" +
-      (form.get("view") === "team" ? "team" : "executive") +
-      "&section=actions&notice=" +
-      (res.ok ? "saved" : "failed"),
-  );
+  const member=await membership(token);
+  if(!member||member.role==="partner")redirect("/");
+  const id=String(form.get("id"));
+  const destination="/?view="+(form.get("view")==="team"?"team":"executive")+"&section=actions";
+  if(!validId(id))redirect(destination+"&notice=invalid");
+  if(await workflowReady(token))redirect(destination+"&record="+id);
+  const res=await request("/rest/v1/actions?id=eq."+id+"&complete=eq.false&select=id",token,{complete:true},"PATCH",{"Prefer":"return=representation"});
+  const changed=res.ok&&(await res.json()).length===1;
+  redirect(destination+"&notice="+(changed?"saved":res.ok?"conflict":"failed"));
 }
-
 export async function sendScoutMessage(form: FormData) {
   const token = await session();
   if (!token) redirect("/?notice=expired");
@@ -142,7 +144,7 @@ export async function releaseSubmission(form: FormData) {
   const member = await membership(token);
   if (member?.role !== "executive") redirect("/");
   const id = String(form.get("id") ?? "");
-  const destination = "/?view=team&section=submissions";
+  const destination = "/?view=team&section=submissions"+(validId(id)?"&record="+id:"");
   if (!/^[\da-f-]{36}$/i.test(id) || form.get("confirm") !== "yes")
     redirect(destination + "&notice=invalid");
   const res = await request(
@@ -159,7 +161,7 @@ export async function releaseSubmission(form: FormData) {
     partner_id: s.requirements.partner_id,
     candidate_name: s.candidates.name,
     requirement: s.requirements.title,
-    stage: s.display_stage ?? "Introduced",
+    stage: s.display_stage ?? (await workflowReady(token) ? "Shared" : "Introduced"),
   });
   redirect(
     destination +
@@ -182,11 +184,13 @@ export async function revokeRelease(form: FormData) {
     token,
     undefined,
     "DELETE",
+    {"Prefer":"return=representation"},
   );
+  const changed=res.ok&&(await res.json()).length===1;
   redirect(
     "/?view=partner&section=profiles&partner=" +
       partner +
       "&notice=" +
-      (res.ok ? "saved" : "failed"),
+      (changed ? "saved" : res.ok?"conflict":"failed"),
   );
 }

@@ -2,12 +2,18 @@ import { ChoiceField, SaveButton } from "./form-controls";
 import { RecordTable } from "./record-table";
 import { Shell, href, type View } from "./workspace-shell";
 import { Overview } from "./overview";
+import { ActionsPage } from "./action-queue";
+import { RecordDetail } from "./record-detail";
+import { FinancePage } from "./finance";
+import { isRelatedSection, humanize } from "../lib/operational-types";
+import { currentRequirementStates } from "../lib/operational-records";
 import {Calendar} from "./calendar";
-import { directory, ScoutWorkspace, PartnerWorkspace } from "./role-views";
+import { ScoutWorkspace, PartnerWorkspace } from "./role-views";
 import { randomUUID } from "node:crypto";
 import { save, signIn, signOut } from "./operations";
 import {
   isSection,
+  backendConfig, workflowReady, validId, directory,
   records,
   request,
   sections,
@@ -23,6 +29,7 @@ const notices: Record<string, string> = {
   duplicate: "This record already exists.",
   invalid: "Complete all required fields.",
   failed: "The record could not be saved. Check your access and try again.",
+  conflict: "No record changed. It may have changed or be outside your access.",
 };
 const dependencies: Partial<Record<Section, Section[]>> = {
   requirements: ["partners"],
@@ -63,6 +70,8 @@ export default async function Home({
         : "executive";
   const notice =
     typeof params.notice === "string" ? notices[params.notice] : "";
+  const config=backendConfig();
+  if(!config)return <main><section className="card entry"><h1>Workspace unavailable</h1><p>This environment has no approved backend configured. Production records are not accessible from a preview or local environment.</p></section></main>;
   const token = await session();
   const access = token
     ? await request(
@@ -76,6 +85,7 @@ export default async function Home({
         <section className="card entry">
           <h1>VerveSchool Workspace</h1>
           <p>Sign in with your workspace account.</p>
+          {config.mode==="synthetic"&&<p className="notice synthetic-notice">Synthetic test workspace. Only fictional records; do not enter real information.</p>}
           <form action={signIn}>
             <label className="field">
               Email
@@ -95,9 +105,9 @@ export default async function Home({
                 required
               />
             </label>
-            <button className="verve-primary primary">Sign in</button>
+            <SaveButton>Sign in</SaveButton>
           </form>
-          <p role="status">{notice}</p>
+          {notice&&<p role="status" className="notice">{notice}</p>}
         </section>
       </main>
     );
@@ -120,11 +130,12 @@ export default async function Home({
   if (member.role === "partner") view = "partner";
   if (view === "partner") {
     if (member.role === "scout") view = "team";
-    else
+    else {
+      const partnerSection=["overview","requirements","profiles"].includes(key)?key:"overview";
       return (
         <Shell
           view="partner"
-          section={key}
+          section={partnerSection}
           member={member}
           partner={
             member.partner_id ??
@@ -137,17 +148,21 @@ export default async function Home({
             selected={
               typeof params.partner === "string" ? params.partner : undefined
             }
-            section={key}
+            section={partnerSection}
+            notice={partnerSection!==key?"This destination is not available in the partner workspace.":notice}
           />
         </Shell>
       );
+    }
   }
+  const enhanced=await workflowReady(token);
   if (view === "team" && key === "overview")
     return (
       <Shell view={view} section="overview" member={member}>
         <ScoutWorkspace
           token={token}
           member={member}
+          enhanced={enhanced}
           notice={notice}
           selected={typeof params.scout === "string" ? params.scout : undefined}
         />
@@ -160,9 +175,17 @@ export default async function Home({
   )
     return (
       <Shell view="team" section="overview" member={member}>
-        <ScoutWorkspace token={token} member={member} />
+        <div className="page-title"><h1>Access unavailable</h1></div>
+        <p className="notice">This destination is not available to your scout account. Return to your assigned hiring work.</p>
+        <a className="record-link" href={href("team","overview")}>Go to My work</a>
       </Shell>
     );
+  if(enhanced&&key==="actions") {
+    const scope=member.role==="executive"&&view==="team"&&typeof params.scout==="string"&&validId(params.scout)?params.scout:"";
+    return <Shell view={view} section="actions" member={member}><ActionsPage token={token} member={member} view={view} scout={scope} params={params} notice={notice}/></Shell>;
+  }
+  if(enhanced&&isRelatedSection(key)&&typeof params.record==="string")return <Shell view={view} section={key} member={member}><RecordDetail section={key} id={params.record} token={token} member={member} view={view} notice={notice}/></Shell>;
+  if((key==="finance"||key==="collections")&&member.role==="executive")return <Shell view={view} section={key} member={member}><FinancePage view={view} collections={key==="collections"}/></Shell>;
   if (["finance", "collections", "readiness", "earnings"].includes(key)) {
     const info: Record<string, [string, string]> = {
       partner: [
@@ -180,7 +203,7 @@ export default async function Home({
       earnings: ["My earnings", "Verified commission records are pending."],
       readiness: [
         "Rules & readiness",
-        "Internal hiring records are connected. Partner releases, invoice posting and commission calculations are pending.",
+        "Authenticated hiring records and explicit partner releases are connected. Commercial posting, reconciliation, and commission calculations are pending.",
       ],
     };
     const [title, body] = info[key];
@@ -190,13 +213,14 @@ export default async function Home({
           <h1>{title}</h1>
         </div>
         <p className="notice">{body}</p>
+        {key==="readiness"&&<section className="section"><h2>Readiness checks</h2><ul className="rules"><li>Role membership controls server and database access; workspace switching is only navigation.</li><li>{enhanced?"Action, outcome, assessment and record history schema is available.":"Enhanced action, outcome and assessment schema has not been installed."}</li><li>Verify partner release and revocation controls for each authorized account.</li><li>Commercial definitions, finance access and reconciliation require business approval.</li></ul></section>}
       </Shell>
     );
   }
   if (!isSection(key))
     return (
       <Shell view={view} section="overview" member={member}>
-        <Overview view={view} token={token} />
+        <Overview view={view} token={token} enhanced={enhanced} />
       </Shell>
     );
   const section = key;
@@ -247,6 +271,8 @@ export default async function Home({
       }),
     ),
   ]);
+  const showRequirementStates=enhanced&&section==="requirements"&&member.role==="executive";
+  const requirementStates=showRequirementStates?await currentRequirementStates(token,list.items.map(r=>r.id)):null;
   const linked = ["submissions", "interviews", "placements"].includes(section);
   const headers = linked
     ? [
@@ -261,7 +287,7 @@ export default async function Home({
         ...(section === "submissions" ? ["Scout"] : []),
       ]
     : section === "requirements"
-      ? ["Role", "Partner"]
+      ? ["Role", "Partner", ...(showRequirementStates?["Workflow status"]:[])]
       : section === "actions"
         ? ["Action", "Status"]
         : section === "candidates"
@@ -285,7 +311,8 @@ export default async function Home({
           </a>
         )}
       </div>
-      <p role="status">{notice}</p>
+      {notice&&<p role="status" className="notice">{notice}</p>}
+      {!enhanced&&section==="actions"&&<p className="notice">Legacy action records are available. Detailed status, ownership and audit histories require the operational workflow migration.</p>}
       {adding && (
         <section className="card">
           <h2>Add {singular[section]}</h2>
@@ -404,6 +431,7 @@ export default async function Home({
             headers={headers}
             rows={list.items.map((row) => ({
               id: row.id,
+              detailHref: enhanced&&isRelatedSection(section) ? href(view,section)+"&record="+row.id : undefined,
               source: row.source,
               openAction: section === "actions" && !row.complete,
               canRelease:section==="submissions"&&member.role==="executive",
@@ -415,7 +443,7 @@ export default async function Home({
                     row.detail,
                     ...(section === "submissions" ? [row.scout] : []),
                   ]
-                : [row.label, ...(headers.length > 1 ? [row.detail] : [])]
+                : [row.label, ...(headers.length > 1 ? [row.detail] : []), ...(showRequirementStates?[humanize(requirementStates?.get(row.id))]:[])]
               ).map((v) => v ?? ""),
             }))}
           />
