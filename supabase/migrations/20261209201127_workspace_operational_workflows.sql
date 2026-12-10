@@ -399,6 +399,121 @@ begin
   end loop;
 end $$;
 
+-- Agreement-specific commercial rule snapshots. Recording a transcription does not
+-- approve a calculation or establish entitlement. Never default rates or contractual dates.
+create table public.workspace_agreement_rules (
+  id uuid primary key default gen_random_uuid(),
+  agreement_version_id uuid not null references public.workspace_agreement_versions,
+  currency text check (currency ~ '^[A-Z]{3}$'),
+  fee_rate_bps integer check (fee_rate_bps between 0 and 10000),
+  fee_basis text check(length(fee_basis)<=1000),
+  basis_inclusions text check(length(basis_inclusions)<=1000),
+  basis_exclusions text check(length(basis_exclusions)<=1000),
+  earning_event text check(earning_event in ('actual_joining','continuous_employment','other')),
+  qualifying_days integer check(qualifying_days between 0 and 36500),
+  qualifying_day_basis text check(qualifying_day_basis in ('calendar','business')),
+  continuous_employment_required boolean,
+  earning_conditions text check(length(earning_conditions)<=1000),
+  due_event text check(due_event in ('actual_joining','fee_entitlement','invoice_issue','invoice_receipt','other')),
+  due_offset_days integer check(due_offset_days between 0 and 36500),
+  due_day_basis text check(due_day_basis in ('calendar','business')),
+  due_conditions text check(length(due_conditions)<=1000),
+  replacement_start text check(replacement_start in ('actual_joining','fee_entitlement','other')),
+  replacement_days integer check(replacement_days between 0 and 36500),
+  replacement_day_basis text check(replacement_day_basis in ('calendar','business')),
+  replacement_requires_earned_fee boolean,
+  replacement_limit integer check(replacement_limit between 0 and 1000),
+  replacement_eligible_events text check(length(replacement_eligible_events)<=1000),
+  replacement_exclusions text check(length(replacement_exclusions)<=1000),
+  replacement_remedy text check(length(replacement_remedy)<=1000),
+  refund_treatment text check(length(refund_treatment)<=1000),
+  introduction_window_value integer check(introduction_window_value between 0 and 36500),
+  introduction_window_unit text check(introduction_window_unit in ('calendar_days','business_days','calendar_months')),
+  introduction_scope text check(length(introduction_scope)<=1000),
+  prior_consideration_exception text check(length(prior_consideration_exception)<=1000),
+  billing_dispute_terms text check(length(billing_dispute_terms)<=1000),
+  tax_treatment text check(length(tax_treatment)<=1000),
+  late_payment_terms text check(length(late_payment_terms)<=1000),
+  source text not null check(length(btrim(source)) between 1 and 300),
+  evidence text check(length(evidence)<=1000),
+  verification text not null check(verification in ('unknown','reported','confirmed')),
+  supersedes uuid unique references public.workspace_agreement_rules,
+  recorded_by uuid not null default auth.uid(),
+  recorded_at timestamptz not null default now(),
+  check((qualifying_days is null)=(qualifying_day_basis is null)),
+  check((due_offset_days is null)=(due_day_basis is null)),
+  check((replacement_days is null)=(replacement_day_basis is null)),
+  check((introduction_window_value is null)=(introduction_window_unit is null)),
+  check(verification<>'confirmed' or nullif(btrim(evidence),'') is not null)
+);
+create unique index agreement_rules_one_root on public.workspace_agreement_rules(agreement_version_id) where supersedes is null;
+create index agreement_rules_history on public.workspace_agreement_rules(agreement_version_id,recorded_at desc);
+alter table public.workspace_agreement_rules enable row level security;
+revoke all on public.workspace_agreement_rules from public,anon,authenticated;
+grant select,insert(id,agreement_version_id,currency,fee_rate_bps,fee_basis,basis_inclusions,basis_exclusions,earning_event,qualifying_days,qualifying_day_basis,continuous_employment_required,earning_conditions,due_event,due_offset_days,due_day_basis,due_conditions,replacement_start,replacement_days,replacement_day_basis,replacement_requires_earned_fee,replacement_limit,replacement_eligible_events,replacement_exclusions,replacement_remedy,refund_treatment,introduction_window_value,introduction_window_unit,introduction_scope,prior_consideration_exception,billing_dispute_terms,tax_treatment,late_payment_terms,source,evidence,verification,supersedes) on public.workspace_agreement_rules to authenticated;
+create policy executive_read_agreement_rules on public.workspace_agreement_rules for select to authenticated using (
+  exists(select 1 from public.workspace_members m where m.role='executive')
+);
+create policy executive_insert_agreement_rules on public.workspace_agreement_rules for insert to authenticated with check (
+  recorded_by=auth.uid() and exists(select 1 from public.workspace_members m where m.role='executive')
+);
+create function workspace_private.guard_agreement_rules() returns trigger language plpgsql set search_path = '' as $$
+begin
+  if new.supersedes is not null and not exists(
+    select 1 from public.workspace_agreement_rules prior_rule
+    where prior_rule.id=new.supersedes and prior_rule.agreement_version_id=new.agreement_version_id
+  ) then
+    raise exception 'Rule correction must refer to the same agreement version' using errcode='23514';
+  end if;
+  return new;
+end $$;
+revoke all on function workspace_private.guard_agreement_rules() from public,anon,authenticated;
+create trigger guard_agreement_rules before insert on public.workspace_agreement_rules
+for each row execute function workspace_private.guard_agreement_rules();
+
+-- Explicit placement-to-agreement lineage, separate from earned fees and posting.
+create table public.workspace_placement_agreement_links (
+  id uuid primary key default gen_random_uuid(),
+  placement_id uuid not null references public.placements,
+  agreement_version_id uuid not null references public.workspace_agreement_versions,
+  source text not null check(length(btrim(source)) between 1 and 300),
+  evidence text check(length(evidence)<=1000),
+  verification text not null check(verification in ('unknown','reported','confirmed')),
+  supersedes uuid unique references public.workspace_placement_agreement_links,
+  recorded_by uuid not null default auth.uid(),
+  recorded_at timestamptz not null default now(),
+  check(verification<>'confirmed' or nullif(btrim(evidence),'') is not null)
+);
+create unique index placement_agreement_one_root on public.workspace_placement_agreement_links(placement_id) where supersedes is null;
+create index placement_agreement_history on public.workspace_placement_agreement_links(placement_id,recorded_at desc);
+alter table public.workspace_placement_agreement_links enable row level security;
+revoke all on public.workspace_placement_agreement_links from public,anon,authenticated;
+grant select,insert(id,placement_id,agreement_version_id,source,evidence,verification,supersedes) on public.workspace_placement_agreement_links to authenticated;
+create policy executive_read_placement_agreement on public.workspace_placement_agreement_links for select to authenticated using (
+  exists(select 1 from public.workspace_members m where m.role='executive')
+);
+create policy executive_insert_placement_agreement on public.workspace_placement_agreement_links for insert to authenticated with check (
+  recorded_by=auth.uid() and exists(select 1 from public.workspace_members m where m.role='executive')
+);
+create function workspace_private.guard_placement_agreement() returns trigger language plpgsql set search_path = '' as $$
+begin
+  if not exists (
+    select 1 from public.placements p join public.submissions s on s.id=p.submission_id
+    join public.requirements r on r.id=s.requirement_id
+    join public.workspace_legal_entities e on e.partner_id=r.partner_id
+    join public.workspace_agreement_versions v on v.entity_id=e.id
+    where p.id=new.placement_id and v.id=new.agreement_version_id
+  ) then raise exception 'Agreement must belong to the placement partner' using errcode='23514'; end if;
+  if new.supersedes is not null and not exists (
+    select 1 from public.workspace_placement_agreement_links prior_link
+    where prior_link.id=new.supersedes and prior_link.placement_id=new.placement_id
+  ) then raise exception 'Correction must refer to the same placement' using errcode='23514'; end if;
+  return new;
+end $$;
+revoke all on function workspace_private.guard_placement_agreement() from public,anon,authenticated;
+create trigger guard_placement_agreement before insert on public.workspace_placement_agreement_links
+for each row execute function workspace_private.guard_placement_agreement();
+
 -- Record creation/release/revocation history. Historical imported records gain no fabricated actor.
 create table public.workspace_record_events (
   id uuid primary key default gen_random_uuid(),

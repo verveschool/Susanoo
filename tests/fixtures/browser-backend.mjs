@@ -37,6 +37,8 @@ const criterion=(await db.query("insert into workspace_assessment_criteria(requi
 await db.query("insert into workspace_partner_owners(partner_id,owner_label,source) values($1,'Executive team','Synthetic relationship register')",[p]);
 const entity=(await db.query("insert into workspace_legal_entities(partner_id,legal_name,verification,source) values($1,'Northstar Demo Services Pvt Ltd','reported','Synthetic draft') returning id",[p])).rows[0].id;
 await db.query("insert into workspace_agreement_versions(entity_id,agreement_reference,version_label,status,source) values($1,'DEMO-AGREEMENT','v1','draft','Synthetic draft')",[entity]);
+const secondEntity=(await db.query("insert into workspace_legal_entities(partner_id,legal_name,verification,source) values($1,'Horizon Demo Services Pvt Ltd','reported','Synthetic draft') returning id",[q])).rows[0].id;
+await db.query("insert into workspace_agreement_versions(entity_id,agreement_reference,version_label,status,source) values($1,'DEMO-AGREEMENT-B','v1','draft','Synthetic draft')",[secondEntity]);
 await db.query("insert into partner_releases(partner_id,submission_id,candidate_name,requirement,stage) values($1,$2,'Synthetic Candidate 01','Sales specialist','Selected in round 1')",[p,x]);
 await db.query("insert into actions(id,title,scout_id,due_on,reason,next_step,related_submission_id,source,evidence) values($1,'Confirm Round 2 interview',$2,'2026-12-09','Hiring team requested availability','Send proposed times to the hiring team',$3,'Synthetic tracker','Illustrative coordination note')",[uuid(40),a,x]);
 await db.query("insert into actions(id,title,owner_team,due_on,reason,next_step,related_requirement_id,source) values($1,'Review requirement scope','Executive team','2026-12-12','Hiring brief needs confirmation','Review role capabilities and compensation expectations',$2,'Synthetic brief')",[uuid(41),s]);
@@ -44,7 +46,7 @@ await asUser(users['scout-a']);
 await db.query("insert into workspace_outcomes(kind,submission_id,stage,outcome,reason_code,verification,source,context,occurred_on) values('introduction',$1,'Initial introduction','unknown','unknown','reported','Synthetic scout','Awaiting employer feedback','2026-11-22')",[x]);
 await db.query("insert into workspace_assessments(submission_id,criterion_id,observation,evidence,reviewed_on,recommendation,recommendation_reason) values($1,$2,'Named the handoff steps','Synthetic scenario response','2026-11-22','review_further','Verify transfer of open tasks')",[x,criterion]);
 await db.exec('reset role');
-const tables=new Set(['workspace_members','scouts','partners','requirements','candidates','submissions','interviews','placements','actions','scout_messages','scout_stage_totals','partner_releases','workspace_action_history','workspace_outcomes','workspace_requirement_states','workspace_requirement_current','workspace_assessment_criteria','workspace_assessments','workspace_partner_owners','workspace_legal_entities','workspace_agreement_versions','workspace_record_events']);
+const tables=new Set(['workspace_members','scouts','partners','requirements','candidates','submissions','interviews','placements','actions','scout_messages','scout_stage_totals','partner_releases','workspace_action_history','workspace_outcomes','workspace_requirement_states','workspace_requirement_current','workspace_assessment_criteria','workspace_assessments','workspace_partner_owners','workspace_legal_entities','workspace_agreement_versions','workspace_agreement_rules','workspace_placement_agreement_links','workspace_record_events']);
 const qid=v=>{if(!/^[a-z_][a-z0-9_]*$/.test(v))throw new Error('Unexpected fixture identifier');return '"'+v+'"';};
 const sqlTable=v=>{if(!tables.has(v))throw new Error('Unknown fixture table');return 'public.'+qid(v);};
 const split=s=>{let depth=0,part='',out=[];for(const ch of s){if(ch==='(')depth++;if(ch===')')depth--;if(ch===','&&depth===0){out.push(part);part='';}else part+=ch;}if(part)out.push(part);return out;};
@@ -53,6 +55,7 @@ const nested={
   'submissions.scouts':['scouts','id','scout_id'],'submissions.candidates':['candidates','id','candidate_id'],'submissions.requirements':['requirements','id','requirement_id'],
   'interviews.submissions':['submissions','id','submission_id'],'placements.submissions':['submissions','id','submission_id'],
   'workspace_legal_entities.workspace_agreement_versions':['workspace_agreement_versions','entity_id','id',true],
+  'workspace_agreement_versions.workspace_agreement_rules':['workspace_agreement_rules','agreement_version_id','id',true],
 };
 async function project(table,row,select){
   if(!select||select==='*')return row;

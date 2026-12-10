@@ -4,6 +4,7 @@ import { isOutcomeSection, type RelatedSection } from "../lib/operational-types"
 import { actionRecords, assessmentHistory, criteriaFor, outcomeHistory, recordEvents, requirementHistory, submissionReleases } from "../lib/operational-records";
 import { OutcomePanel, RequirementStatePanel, CriteriaPanel, AssessmentPanel, Actor } from "./workflow-forms";
 import { PartnerContext } from "./partner-context";
+import { PlacementAgreement } from "./placement-agreement";
 import { ActionList } from "./action-queue";
 import { releaseSubmission } from "./operations";
 import { SaveButton } from "./form-controls";
@@ -46,6 +47,7 @@ export async function RecordDetail({section,id,token,member,view,notice}:{sectio
       </dl>
       {row.source_url?.startsWith("https://docs.google.com/spreadsheets/")&&<a className="record-link" href={row.source_url} target="_blank" rel="noreferrer">Open original source tracker ↗</a>}
     </section>
+    {section==="placements"&&executive&&row.submissions?.requirements?.partner_id&&<PlacementAgreement id={id} partnerId={row.submissions.requirements.partner_id} token={token} view={view}/>}
     {section==="partners"&&executive&&<PartnerContext token={token} id={id} view={view}/>}
     {section==="requirements"&&executive&&<RequirementStatePanel key={states[0]?.version??0} id={id} history={states} view={view}/>}
     {section==="requirements"&&<CriteriaPanel id={id} criteria={criteria} view={view} canWrite={executive}/>}

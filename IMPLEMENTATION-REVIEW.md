@@ -15,6 +15,7 @@ The earlier Phase 3 design was a synthetic demo and local SQLite reference. The 
 | Hiring detail | app/record-detail.tsx, lib/operational-records.ts: requirement status and history; candidate consideration, introduction, hiring decision, interview and placement outcome assertions/corrections. |
 | Assessment | Requirement-specific criteria, evidence/observation, review date/actor, limitations and reasoned recommendation; correction chain, no unexplained score. |
 | Partner context | app/partner-context.tsx: owner history, separate legal entities and agreement versions, source/evidence, linked requirements/placements. No implied contract or fee entitlement. |
+| Agreement rules and placement lineage | app/agreement-rules.tsx, app/placement-agreement.tsx: private, version-specific fee basis, qualifying and due events/periods, replacement eligibility/remedy/exclusions, introduction and billing/tax notes; immutable corrections and verified placement-to-agreement link. No universal defaults or financial posting. |
 | Finance / collections | app/finance.tsx, lib/finance-example.mjs: live feed unavailable pending reconciliation; read-only synthetic INR trace. |
 | Navigation / resilience | Mobile menu with keyboard Escape/focus, labelled quick destinations, safe bottom spacing, loading/error/permission/unconfigured states. Shared tokens match website. |
 | Persistence / security | Additive migration 20261209201127_workspace_operational_workflows.sql with limited grants, existing identity-based RLS, private audited triggers, append-only corrections, FKs and reason checks. Backend config separates preview/local from known live project. |
@@ -33,6 +34,12 @@ The exact category codes are in lib/workflow.mjs; the migration reason function 
 Actors derive from authenticated identity, not form fields. Membership controls roles and RLS. New exposed tables have limited grants and RLS. Scout scope applies to owned/linked records, executive only for requirement lifecycle, placement outcomes and commercial metadata writes. Partner views see only the existing own requirements and narrow released snapshots; a guard ties new release fields to a real submission and partner. Revoke events retain history and the UI checks that a row actually changed. Former scout snapshots are restricted on reassignment. Earlier imported values and missing original actor history are preserved, not invented.
 
 Existing password authentication/provisioning and access-token cookie remain. No live sessions were tested. Hosted API exposure/roles, separate sessions and concurrency, account revocation, sensitive access logging/retention and backup/restore need pilot verification. Ordinary authenticated roles cannot rewrite audit history; database administrators remain privileged.
+
+## Agreement-specific rule capture
+
+A private agreement sample confirmed why the public headline fee cannot be treated as a universal calculation. Its actual contents are not included in source, fixtures or public materials. The rule snapshot captures a percentage in integer basis points, explicit currency (or unknown), fee basis and inclusions/exclusions, earning event and qualifying period/continuity, independently recorded payment due event and period, replacement start/duration and fee-earned dependency, eligible events/exclusions/remedy/refunds, introduction scope and window, prior-consideration evidence, billing disputes, tax and late-payment terms. Source/evidence, verification, actor and history are retained. Values stay null until transcribed. No rule is assumed executed or approved from the mere presence of a document or a brand.
+
+An executive can explicitly link a placement to the applicable agreement version. The database checks the version's legal entity belongs to the placement partner, and corrections preserve the prior link. Agreement snapshots and placement links are executive-only, append-only and not an entitlement calculation. The signed-version evidence, accurate dates, approved accounting definitions and finance owner still govern further implementation.
 
 ## Finance readiness
 

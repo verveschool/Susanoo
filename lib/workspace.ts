@@ -80,9 +80,9 @@ const projections: Record<Section, string> = {
   submissions:
     "id,display_stage,source_url,source_date_text,source_stage,requirement_id,candidate_id,created_at,scout_id,scouts(name),candidates(name),requirements(title,partner_id,partners(name))",
   interviews:
-    "id,scheduled_at,scheduled_on,round_label,submission_id,created_at,submissions(candidates(name),requirements(title,partners(name)))",
+    "id,scheduled_at,scheduled_on,round_label,submission_id,created_at,submissions(candidates(name),requirements(title,partner_id,partners(name)))",
   placements:
-    "id,joined_on,submission_id,created_at,submissions(candidates(name),requirements(title,partners(name)))",
+    "id,joined_on,submission_id,created_at,submissions(candidates(name),requirements(title,partner_id,partners(name)))",
 };
 type RecordLabel = { name: string };
 type Requirement = { title: string; partners: RecordLabel | null; partner_id?: string };

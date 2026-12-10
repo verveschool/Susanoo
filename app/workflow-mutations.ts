@@ -184,3 +184,86 @@ export async function savePartnerContext(_previous:MutationResult,form:FormData)
   if(error)return error;
   return {error:"",href:destination(form,"partners",id)+"&notice=saved&event="+randomUUID()+"#partner-context"};
 }
+
+// A rule snapshot is a factual transcription tied to ONE agreement version, not a
+// global rate and not a financial posting instruction. Missing parameters stay null.
+export async function saveAgreementRules(_previous:MutationResult,form:FormData):Promise<MutationResult>{
+  const ctx=await memberContext(true);
+  if("error" in ctx)return ctx;
+  const partner=text(form,"record_id"),agreement=text(form,"agreement_version_id"),requestId=text(form,"request_id"),prior=optional(form,"supersedes");
+  if(![partner,agreement,requestId].every(validId)||prior&&!validId(prior))return failure("Choose the correct agreement version.");
+  const source=text(form,"source"),evidence=optional(form,"evidence"),verification=text(form,"verification");
+  if(!validText(source,300,true)||!validText(evidence,1000,verification==="confirmed")||!verifications.some(v=>v===verification))
+    return failure("Record the source and verification; confirmed transcription requires evidence.");
+  const currency=optional(form,"currency");
+  if(currency&&!/^[A-Z]{3}$/.test(currency))return failure("Use an explicit three-letter currency code or leave unknown.");
+  const rawRate=text(form,"fee_rate_percent");
+  let rate:number|null=null;
+  if(rawRate){
+    if(!/^\d{1,3}(\.\d{1,2})?$/.test(rawRate))return failure("Enter the fee rate as a percentage with at most two decimal places.");
+    const [whole,decimal=""]=rawRate.split(".");
+    rate=Number(whole)*100+Number(decimal.padEnd(2,"0"));
+    if(rate>10000)return failure("Enter a fee rate from 0 to 100 percent.");
+  }
+  const values:Values={id:requestId,agreement_version_id:agreement,currency,fee_rate_bps:rate,source,evidence,verification,supersedes:prior};
+  const prose=["fee_basis","basis_inclusions","basis_exclusions","earning_conditions","due_conditions","replacement_eligible_events","replacement_exclusions","replacement_remedy","refund_treatment","introduction_scope","prior_consideration_exception","billing_dispute_terms","tax_treatment","late_payment_terms"];
+  for(const field of prose){
+    const value=optional(form,field);
+    if(!validText(value,1000))return failure("A commercial term is too long.");
+    values[field]=value;
+  }
+  const enumerations:Record<string,string[]>={
+    earning_event:["actual_joining","continuous_employment","other"],
+    due_event:["actual_joining","fee_entitlement","invoice_issue","invoice_receipt","other"],
+    replacement_start:["actual_joining","fee_entitlement","other"]
+  };
+  for(const [field,allowed] of Object.entries(enumerations)){
+    const value=optional(form,field);
+    if(value&&!allowed.includes(value))return failure("Select a valid contractual event.");
+    values[field]=value;
+  }
+  for(const [count,basis,allowed] of [
+    ["qualifying_days","qualifying_day_basis",["calendar","business"]],
+    ["due_offset_days","due_day_basis",["calendar","business"]],
+    ["replacement_days","replacement_day_basis",["calendar","business"]],
+    ["introduction_window_value","introduction_window_unit",["calendar_days","business_days","calendar_months"]]
+  ] as [string,string,string[]][]){
+    const number=optional(form,count),unit=optional(form,basis);
+    if(Boolean(number)!==Boolean(unit)||number&&(!/^\d+$/.test(number)||Number(number)>36500)||unit&&!allowed.includes(unit))
+      return failure("For a recorded period, enter both the number and its calendar/business-day or month basis.");
+    values[count]=number===null?null:Number(number);values[basis]=unit;
+  }
+  const limit=optional(form,"replacement_limit");
+  if(limit&&(!/^\d+$/.test(limit)||Number(limit)>1000))return failure("Enter a whole replacement limit or leave unknown.");
+  values.replacement_limit=limit===null?null:Number(limit);
+  for(const f of ["continuous_employment_required","replacement_requires_earned_fee"]){
+    const value=text(form,f);
+    if(!["","yes","no"].includes(value))return failure("Choose yes, no or not recorded.");
+    values[f]=value===""?null:value==="yes";
+  }
+  // Confirm the agreement belongs to the selected partner; never attach terms to a
+  // similarly named brand or assumed legal entity.
+  try{
+    const v=await request("/rest/v1/workspace_agreement_versions?select=id,entity_id&id=eq."+agreement,ctx.token);
+    if(!v.ok)return failure("Agreement version unavailable.");
+    const [row]=await v.json();
+    if(!row||!validId(row.entity_id))return failure("Agreement version unavailable.");
+    const entity=await request("/rest/v1/workspace_legal_entities?select=id&id=eq."+row.entity_id+"&partner_id=eq."+partner,ctx.token);
+    if(!entity.ok||(await entity.json()).length!==1)return failure("Agreement version is not linked to this partner.");
+  }catch{return failure("Could not verify the entity and agreement relationship.");}
+  const error=await write(ctx.token,"/rest/v1/workspace_agreement_rules?select=id",values);
+  if(error)return error;
+  return {error:"",href:destination(form,"partners",partner)+"&notice=saved&event="+requestId+"#agreement-"+agreement};
+}
+
+export async function linkPlacementAgreement(_previous:MutationResult,form:FormData):Promise<MutationResult>{
+  const ctx=await memberContext(true);if("error" in ctx)return ctx;
+  const id=text(form,"record_id"),agreement=text(form,"agreement_version_id"),req=text(form,"request_id"),prior=optional(form,"supersedes"),
+    source=text(form,"source"),evidence=optional(form,"evidence"),verification=text(form,"verification");
+  if(![id,agreement,req].every(validId)||prior&&!validId(prior)||!validText(source,300,true)||!verifications.some(v=>v===verification)||!validText(evidence,1000,verification==="confirmed"))
+    return failure("Select an agreement version and record its source and evidence.");
+  // Access and matching partner/entity are also enforced atomically in the DB trigger.
+  const error=await write(ctx.token,"/rest/v1/workspace_placement_agreement_links?select=id",{id:req,placement_id:id,agreement_version_id:agreement,source,evidence,verification,supersedes:prior});
+  if(error)return error;
+  return {error:"",href:destination(form,"placements",id)+"&notice=saved&event="+req+"#placement-agreement"};
+}

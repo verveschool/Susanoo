@@ -53,8 +53,20 @@ export type RequirementState = {version:number;status:RequirementStatus;is_corre
 export type Criterion = {id:string;criterion:string;relevance:string;recorded_by:string;recorded_at:string};
 export type Assessment = {id:string;criterion_id:string;observation:string;evidence:string;reviewed_on:string;uncertainty:string|null;recommendation:string;recommendation_reason:string|null;supersedes:string|null;reviewer:string;recorded_at:string};
 export type PartnerOwner = {id:string;owner_label:string;source:string;recorded_by:string;recorded_at:string};
-export type Agreement = {id:string;agreement_reference:string;version_label:string;status:string;effective_on:string|null;source:string;evidence:string|null;recorded_by:string;recorded_at:string};
+export type AgreementRules = {
+  id:string; agreement_version_id:string; currency:string|null; fee_rate_bps:number|null;
+  fee_basis:string|null; basis_inclusions:string|null; basis_exclusions:string|null;
+  earning_event:string|null; qualifying_days:number|null; qualifying_day_basis:string|null; continuous_employment_required:boolean|null; earning_conditions:string|null;
+  due_event:string|null; due_offset_days:number|null; due_day_basis:string|null; due_conditions:string|null;
+  replacement_start:string|null; replacement_days:number|null; replacement_day_basis:string|null; replacement_requires_earned_fee:boolean|null;
+  replacement_limit:number|null; replacement_eligible_events:string|null; replacement_exclusions:string|null; replacement_remedy:string|null; refund_treatment:string|null;
+  introduction_window_value:number|null; introduction_window_unit:string|null; introduction_scope:string|null; prior_consideration_exception:string|null;
+  billing_dispute_terms:string|null; tax_treatment:string|null; late_payment_terms:string|null;
+  source:string; evidence:string|null; verification:string; supersedes:string|null; recorded_by:string; recorded_at:string;
+};
+export type Agreement = {id:string;agreement_reference:string;version_label:string;status:string;effective_on:string|null;source:string;evidence:string|null;recorded_by:string;recorded_at:string;workspace_agreement_rules:AgreementRules[]};
 export type LegalEntity = {id:string;legal_name:string;reference:string|null;verification:string;source:string;recorded_by:string;recorded_at:string;workspace_agreement_versions:Agreement[]};
+export type PlacementAgreementLink = {id:string;agreement_version_id:string;source:string;evidence:string|null;verification:string;supersedes:string|null;recorded_by:string;recorded_at:string};
 export type RecordEvent = {id:string;event_type:string;actor:string|null;recorded_at:string};
 export function todayIndia() {
   return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata", year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());

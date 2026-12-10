@@ -2,6 +2,7 @@ import { partnerContext, partnerRequirements, partnerPlacements } from "../lib/o
 import { humanize } from "../lib/operational-types";
 import { savePartnerContext } from "./workflow-mutations";
 import { Actor, MutationForm } from "./workflow-forms";
+import { AgreementRulesPanel } from "./agreement-rules";
 import { href, type View } from "./workspace-shell";
 export async function PartnerContext({token,id,view}:{token:string;id:string;view:View}){
   const [[owners,entities],requirements,placements]=await Promise.all([partnerContext(token,id),partnerRequirements(token,id),partnerPlacements(token,id)]);
@@ -21,7 +22,7 @@ export async function PartnerContext({token,id,view}:{token:string;id:string;vie
       {entities.map(e=><article key={e.id} className="card workflow-card">
         <div className="entry-heading"><h3>{e.legal_name}</h3><span className="status-chip">{humanize(e.verification)}</span></div>
         <p>Source: {e.source}{e.reference&&" · Reference: "+e.reference}</p><Actor id={e.recorded_by} at={e.recorded_at}/>
-        {e.workspace_agreement_versions?.length?<ul className="history-list">{[...e.workspace_agreement_versions].sort((a,b)=>b.recorded_at.localeCompare(a.recorded_at)).map(v=><li key={v.id} className="history-entry"><strong>{v.agreement_reference} · {v.version_label}</strong><p>{humanize(v.status)} · Effective: {v.effective_on||"Not recorded"}</p><p>Source: {v.source}{v.evidence&&" · Evidence: "+v.evidence}</p><Actor id={v.recorded_by} at={v.recorded_at}/></li>)}</ul>:<p>No agreement versions recorded for this entity.</p>}
+        {e.workspace_agreement_versions?.length?<ul className="history-list">{[...e.workspace_agreement_versions].sort((a,b)=>b.recorded_at.localeCompare(a.recorded_at)).map(v=><li key={v.id} className="history-entry"><strong>{v.agreement_reference} · {v.version_label}</strong><p>{humanize(v.status)} · Effective: {v.effective_on||"Not recorded"}</p><p>Source: {v.source}{v.evidence&&" · Evidence: "+v.evidence}</p><Actor id={v.recorded_by} at={v.recorded_at}/><AgreementRulesPanel agreement={v} partnerId={id} view={view}/></li>)}</ul>:<p>No agreement versions recorded for this entity.</p>}
         <details className="workflow-disclosure"><summary>Record agreement version</summary>
           <MutationForm action={savePartnerContext} label="Save agreement version">{shared}<input type="hidden" name="context_kind" value="agreement"/><input type="hidden" name="entity_id" value={e.id}/>
             <label className="field">Agreement reference<input name="agreement_reference" required maxLength={200}/></label><label className="field">Version reference<input name="version_label" required maxLength={120}/></label>

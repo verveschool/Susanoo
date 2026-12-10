@@ -3,7 +3,7 @@ import { request, validId } from "./workspace";
 import {
   relatedFields,targetFields,type ActionRecord,type ActionHistory,type OutcomeRecord,type OutcomeSection,
   type RequirementState,type Criterion,type Assessment,type PartnerOwner,type LegalEntity,type RecordEvent,
-  type RelatedSection
+  type RelatedSection,type PlacementAgreementLink
 } from "./operational-types";
 
 const actionProjection = "id,title,status,complete,scout_id,scouts(name),owner_team,due_on,attention_on,reason,next_step,source,evidence,blocker,blocker_owner,review_on,outcome_reason,outcome_note,verification,outcome_source,outcome_evidence,version,created_at,updated_at,created_by,updated_by,"+Object.values(relatedFields).join(",");
@@ -60,7 +60,7 @@ export function recordEvents(token:string,section:RelatedSection,id:string){
 export function partnerContext(token:string,id:string){
   return Promise.all([
     historyRows<PartnerOwner>(token,"workspace_partner_owners?select=id,owner_label,source,recorded_by,recorded_at&partner_id=eq."+id+"&order=recorded_at.desc,id.desc"),
-    historyRows<LegalEntity>(token,"workspace_legal_entities?select=id,legal_name,reference,verification,source,recorded_by,recorded_at,workspace_agreement_versions(id,agreement_reference,version_label,status,effective_on,source,evidence,recorded_by,recorded_at)&partner_id=eq."+id+"&order=recorded_at.desc,id.desc")
+    historyRows<LegalEntity>(token,"workspace_legal_entities?select=id,legal_name,reference,verification,source,recorded_by,recorded_at,workspace_agreement_versions(id,agreement_reference,version_label,status,effective_on,source,evidence,recorded_by,recorded_at,workspace_agreement_rules(*))&partner_id=eq."+id+"&order=recorded_at.desc,id.desc")
   ]);
 }
 export function partnerRequirements(token:string,id:string) {
@@ -79,4 +79,8 @@ export async function currentRequirementStates(token:string,ids:string[]){
   if(!valid.length)return new Map<string,string>();
   const rows=await fetchRows<{requirement_id:string;status:string}>(token,"workspace_requirement_current?select=requirement_id,status&requirement_id=in.("+valid.join(",")+")");
   return new Map(rows.map(r=>[r.requirement_id,r.status]));
+}
+
+export async function placementAgreementHistory(token:string,id:string){
+  return historyRows<PlacementAgreementLink>(token,"workspace_placement_agreement_links?select=id,agreement_version_id,source,evidence,verification,supersedes,recorded_by,recorded_at&placement_id=eq."+id+"&order=recorded_at.desc,id.desc");
 }
