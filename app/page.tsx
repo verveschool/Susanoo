@@ -5,7 +5,7 @@ import { Overview } from "./overview";
 import { ActionsPage } from "./action-queue";
 import { RecordDetail } from "./record-detail";
 import { FinancePage } from "./finance";
-import { isRelatedSection, humanize } from "../lib/operational-types";
+import { isRelatedSection, humanize, currentHiringRequirementState, todayIndia } from "../lib/operational-types";
 import { currentRequirementStates } from "../lib/operational-records";
 import {Calendar} from "./calendar";
 import { ScoutWorkspace, PartnerWorkspace } from "./role-views";
@@ -259,7 +259,7 @@ export default async function Home({
         "Role",
         "Partner",
         section === "submissions"
-          ? "Stage"
+          ? "Tracker stage"
           : section === "placements"
             ? "Joining date"
             : "Interview",
@@ -355,15 +355,21 @@ export default async function Home({
                 </label>
               )}
               {section === "interviews" && (
-                <label className="field">
-                  Scheduled time (India)
-                  <input type="datetime-local" name="scheduled_at" required />
-                </label>
+                <>
+                  <label className="field">
+                    Interview round
+                    <input name="round_label" placeholder="e.g. R2 or final" maxLength={120} required />
+                  </label>
+                  <label className="field">
+                    Scheduled time (India)
+                    <input type="datetime-local" name="scheduled_at" required />
+                  </label>
+                </>
               )}
               {section === "placements" && (
                 <label className="field">
-                  Joining date
-                  <input type="date" name="joined_on" required />
+                  Actual joining date
+                  <input type="date" name="joined_on" max={todayIndia()} required />
                 </label>
               )}
               <SaveButton>{"Save " + singular[section]}</SaveButton>
@@ -422,7 +428,7 @@ export default async function Home({
                     row.detail,
                     ...(section === "submissions" ? [row.scout] : []),
                   ]
-                : [row.label, ...(headers.length > 1 ? [row.detail] : []), ...(showRequirementStates?[humanize(requirementStates?.get(row.id))]:[])]
+                : [row.label, ...(headers.length > 1 ? [row.detail] : []), ...(showRequirementStates?[humanize(currentHiringRequirementState(requirementStates?.get(row.id)))]:[])]
               ).map((v) => v ?? ""),
             }))}
           />

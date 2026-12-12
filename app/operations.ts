@@ -1,5 +1,6 @@
 "use server";
 import { cookies } from "next/headers";
+import { todayIndia, workflowDate } from "../lib/operational-types";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import {
@@ -52,7 +53,7 @@ export async function save(form: FormData) {
     candidates: ["name"],
     requirements: ["title", "partner_id"],
     submissions: ["candidate_id", "requirement_id"],
-    interviews: ["submission_id", "scheduled_at"],
+    interviews: ["submission_id", "round_label", "scheduled_at"],
     placements: ["submission_id", "joined_on"],
     actions: ["title"],
   }[table];
@@ -84,6 +85,8 @@ export async function save(form: FormData) {
   for (const field of fields) {
     const value = String(form.get(field) ?? "").trim();
     if (!value || value.length>200 || (field.endsWith("_id")&&!validId(value))) redirect(destination + "&add=1&notice=invalid");
+    if(field==="joined_on"&&(!workflowDate(value)||value>todayIndia()))redirect(destination+"&add=1&notice=invalid");
+    if(field==="round_label"&&value.length>120)redirect(destination+"&add=1&notice=invalid");
     if(field==="scheduled_at"){
       if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)||Number.isNaN(Date.parse(value+":00+05:30")))redirect(destination+"&add=1&notice=invalid");
       values[field]=new Date(value+":00+05:30").toISOString();

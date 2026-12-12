@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
-import { outcomeReasons } from '../lib/workflow.mjs';
+import { hiringStages, outcomeReasons } from '../lib/workflow.mjs';
 
 const uuid=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const [exec, scoutA, scoutB, partnerA, partnerB, revoked] = [1,2,3,4,5,6].map(uuid);
@@ -17,9 +17,10 @@ test('operational migration preserves tracker data and enforces recorded workflo
     grant usage on schema auth to authenticated; grant execute on function auth.uid() to authenticated;`);
   const dir=new URL('../supabase/migrations/',import.meta.url);
   const files=(await readdir(dir)).filter(f=>f.endsWith('.sql')).sort();
-  const upgrade=files.pop();
-  assert.match(upgrade,/workspace_operational_workflows/);
-  for(const file of files)await db.exec(await readFile(new URL(file,dir),'utf8'));
+  const upgradeIndex=files.findIndex(file=>file.includes('workspace_operational_workflows'));
+  assert.ok(upgradeIndex>=0);
+  const upgrade=files[upgradeIndex];
+  for(const file of files.slice(0,upgradeIndex))await db.exec(await readFile(new URL(file,dir),'utf8'));
   for(const id of [exec,scoutA,scoutB,partnerA,partnerB,revoked])await db.query('insert into auth.users values($1)',[id]);
   await db.query('insert into scouts(id,name) values($1,\'Synthetic scout A\'),($2,\'Synthetic scout B\')',[scout1,scout2]);
   await db.query('insert into partners(id,name) values($1,\'Synthetic Brand A\'),($2,\'Synthetic Brand B\')',[company1,company2]);
@@ -151,4 +152,45 @@ test('operational migration preserves tracker data and enforces recorded workflo
   assert.equal((await db.query('select * from workspace_outcomes')).rows.length,0);
   await db.exec('reset role; set role anon');
   await assert.rejects(db.exec('select * from workspace_outcomes'),/permission/i);
+
+  // Upgrade records written using the previous workflow without rewriting them.
+  await db.exec('reset role');
+  for(const file of files.slice(upgradeIndex+1))await db.exec(await readFile(new URL(file,dir),'utf8'));
+  await who(exec);
+  assert.equal((await db.query('select status from workspace_requirement_current where requirement_id=$1',[newRole])).rows[0].status,'open');
+  assert.equal((await db.query('select status from workspace_requirement_states where requirement_id=$1 and version=5',[newRole])).rows[0].status,'sourcing');
+  await db.query("insert into workspace_requirement_states(requirement_id,version,status,reason) values($1,6,'paused','Hiring paused')",[newRole]);
+  await assert.rejects(db.query("insert into workspace_requirement_states(requirement_id,version,status,reason,is_correction) values($1,7,'interviewing','Retired state',true)",[newRole]),/current hiring requirement state/i);
+  await db.query("insert into workspace_requirement_states(requirement_id,version,status,reason) values($1,7,'open','Brief active again')",[newRole]);
+  await db.query("insert into workspace_requirement_states(requirement_id,version,status,reason) values($1,8,'closed_unfilled','Role withdrawn')",[newRole]);
+  await db.query("insert into workspace_requirement_states(requirement_id,version,status,reason) values($1,9,'draft','Reopened for review')",[newRole]);
+  assert.equal((await db.query("select count(*)::int as n from workspace_requirement_states where requirement_id=$1 and version<=5",[newRole])).rows[0].n,5);
+
+  const targetByKind={
+    application:['submission_id',submission1], introduction:['submission_id',submission1],
+    hiring_decision:['submission_id',submission1], interview:['interview_id',interview1], placement:['placement_id',placement1]
+  };
+  function recordStage(kind,stage,prior=null) {
+    const [column,target]=targetByKind[kind];
+    return db.query(`insert into workspace_outcomes(kind,${column},stage,outcome,reason_code,verification,occurred_on,supersedes)
+      values($1,$2,$3,'unknown','unknown','unknown','2026-11-23',$4) returning id`,[kind,target,stage,prior]);
+  }
+  for(const [kind] of Object.entries(targetByKind)){
+    for(const stage of Object.keys(hiringStages[kind]))await recordStage(kind,stage);
+    await assert.rejects(recordStage(kind,'legacy free text'),/choose a hiring stage/i);
+  }
+  await assert.rejects(recordStage('application','client_shortlist'),/choose a hiring stage/i);
+  const legacyTip=(await db.query("select id from workspace_outcomes where supersedes=$1",[original])).rows[0].id;
+  const legacyCorrection=(await recordStage('introduction','Introduction',legacyTip)).rows[0].id;
+  await assert.rejects(recordStage('introduction','Changed legacy text',legacyCorrection),/choose a hiring stage/i);
+  await recordStage('introduction','client_shortlist',legacyCorrection);
+  assert.equal((await db.query("select source_stage from submissions where id=$1",[submission1])).rows[0].source_stage,'r1 select');
+
+  await who(scoutA);
+  await db.query("insert into interviews(submission_id,scheduled_at,round_label) values($1,'2026-12-15 10:00+05:30','R3')",[submission1]);
+  await assert.rejects(recordStage('placement','joining'),/row-level security/i);
+  await who(scoutB);
+  await assert.rejects(recordStage('application','screening'),/row-level security/i);
+  await who(partnerA);
+  assert.equal((await db.query('select count(*)::int as n from workspace_outcomes')).rows[0].n,0);
 });

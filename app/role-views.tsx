@@ -87,7 +87,7 @@ export async function ScoutWorkspace({
           <p>
             {scout
               ? "Your pipeline and follow ups"
-              : "Scout activity across hiring partners"}
+              : "Assigned pipeline across hiring partners"}
           </p>
         </div>
         {member.role === "scout" && (
@@ -149,13 +149,13 @@ export async function ScoutWorkspace({
       {queue&&<section className="section"><div className="section-head"><h2>Next actions</h2><a className="record-link" href={"/?view=team&section=actions"+scope.replace("&scout_id=eq.","&scout=")}>View queue</a></div><ActionList items={queue.items} view="team" scout={scout?.id}/></section>}
       <section className="section">
         <div className="section-head">
-          <h2>Pipeline by stage</h2>
+          <h2>Submissions by tracker stage</h2>
         </div>
         <div className="card stage-grid">
           {stages.slice(0, 6).map(([stage, n]) => (
             <Stage key={stage} stage={stage} n={n} total={submissions} />
           ))}
-          {!stages.length && <p>No activity recorded yet.</p>}
+          {!stages.length && <p>No tracker stage counts available.</p>}
           {stages.length > 6 && (
             <details className="more-stages">
               <summary>View all {stages.length} stages</summary>
@@ -204,7 +204,7 @@ export async function ScoutWorkspace({
           <table>
             <thead>
               <tr>
-                {["Candidate", "Company", "Role", "Stage", "Scout"].map((h) => (
+                {["Candidate", "Company", "Role", "Tracker stage", "Scout"].map((h) => (
                   <th key={h}>{h}</th>
                 ))}
               </tr>
@@ -222,7 +222,7 @@ export async function ScoutWorkspace({
                     <td
                       key={i}
                       data-label={
-                        ["Candidate", "Company", "Role", "Stage", "Scout"][i]
+                        ["Candidate", "Company", "Role", "Tracker stage", "Scout"][i]
                       }
                     >
                       {i===0&&enhanced?<a className="record-link" href={"/?view=team&section=submissions&record="+r.id}>{v||"Record"}</a>:v || "Not recorded"}

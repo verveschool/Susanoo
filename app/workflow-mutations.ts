@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { membership, request, session, validId, workflowReady, type Membership } from "../lib/workspace";
 import {
   actionStates, outcomeReasons, terminalActionStates, isRelatedSection, relatedFields, isOutcomeSection, targetFields,
-  outcomeKinds, outcomes, verifications, requirementTransitions, workflowDate, todayIndia
+  outcomeKinds, outcomes, verifications, hiringRequirementTransitions, validHiringStage, workflowDate, todayIndia
 } from "../lib/operational-types";
 
 export type MutationResult = { error: string; href?: string };
@@ -113,6 +113,7 @@ export async function recordOutcome(_previous:MutationResult,form:FormData):Prom
     !validText(context,1000,reason==="other")||!validText(source,300,verification!=="unknown")||
     !validText(evidence,1000,verification==="confirmed")||!validText(followUp,600,!!owner)||!validText(owner,200,!!followUp)||prior&&!validId(prior))
     return failure("Check the stage, event date, factual context, source and evidence. Other needs detail; a follow-up needs an owner.");
+  if (!prior && !validHiringStage(kind,stage)) return failure("Choose a hiring stage for this outcome.");
   const error=await write(ctx.token,"/rest/v1/workspace_outcomes?select=id",{
     id:requestId,kind,[targetFields[section]]:id,stage,outcome,reason_code:reason,context,source,evidence,verification,occurred_on:occurredOn,
     follow_up:followUp,follow_up_owner:owner,supersedes:prior
@@ -125,7 +126,7 @@ export async function changeRequirement(_previous:MutationResult,form:FormData):
   const ctx=await memberContext(true);
   if("error" in ctx)return ctx;
   const id=text(form,"record_id"),version=Number(form.get("version")),status=text(form,"status"),reason=text(form,"reason");
-  if(!validId(id)||!Number.isSafeInteger(version)||version<0||!Object.hasOwn(requirementTransitions,status)||!validText(reason,1000,true))return failure("Choose a state and record the reason.");
+  if(!validId(id)||!Number.isSafeInteger(version)||version<0||!Object.hasOwn(hiringRequirementTransitions,status)||!validText(reason,1000,true))return failure("Choose a state and record the reason.");
   const error=await write(ctx.token,"/rest/v1/workspace_requirement_states?select=version",{requirement_id:id,version:version+1,status,reason,is_correction:form.get("correction")==="yes"});
   if(error)return error;
   return {error:"",href:destination(form,"requirements",id)+"&notice=saved&rev="+(version+1)+"#requirement-state"};

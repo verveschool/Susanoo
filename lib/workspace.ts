@@ -169,7 +169,7 @@ export async function records(
             })
           : (r.name ?? r.title ?? ""),
       detail: r.scheduled_at
-        ? new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Kolkata"}).format(new Date(r.scheduled_at))+" IST"
+        ? [r.round_label, new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Kolkata"}).format(new Date(r.scheduled_at))+" IST"].filter(Boolean).join(" · ")
         : r.scheduled_on
           ? [r.round_label, r.scheduled_on].filter(Boolean).join(" · ")
           : (r.email ??

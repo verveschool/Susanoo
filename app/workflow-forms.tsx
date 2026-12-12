@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition, type ReactNode, type FormEvent } from "react";
 import { saveAction, recordOutcome, changeRequirement, addCriterion, saveAssessment, type MutationResult } from "./workflow-mutations";
 import {
-  actionStates, actionTransitions, outcomeReasons, terminalActionStates, requirementTransitions, outcomes, verifications,
+  actionStates, actionTransitions, outcomeReasons, terminalActionStates, hiringRequirementTransitions, currentHiringRequirementState, hiringStages, hiringStageLabel, hiringOutcomeLabel, outcomes, verifications,
   humanize, outcomeKinds, todayIndia, type ActionRecord, type ActionStatus, type OutcomeRecord, type OutcomeSection,
   type RequirementState, type Criterion, type Assessment, type RelatedSection
 } from "../lib/operational-types";
@@ -95,18 +95,20 @@ export function ActionForm({action,scouts,viewer,requestId,view,initialScout,rel
   </MutationForm>;
 }
 
-const kindLabels:Record<string,string>={application:"Candidate consideration",introduction:"Candidate introduction",hiring_decision:"Hiring decision",requirement:"Hiring requirement",interview:"Interview",placement:"Placement"};
+const kindLabels:Record<string,string>={application:"Internal screening and shortlist",introduction:"Client submission and shortlist",hiring_decision:"Hiring decision",requirement:"Hiring requirement",interview:"Interview",placement:"Placement"};
 export function OutcomePanel({section,id,history,view,canWrite,requestId}:{
   section:OutcomeSection;id:string;history:OutcomeRecord[];view:string;canWrite:boolean;requestId:string;
 }){
   const [editing,setEditing]=useState<"new"|OutcomeRecord|null>(null);
   const entry=editing&&editing!=="new"?editing:null;
   const [kind,setKind]=useState<string>(outcomeKinds[section][0]);
+  const [stage,setStage]=useState("");
   const [reason,setReason]=useState("unknown");
   const [verification,setVerification]=useState("unknown");
+  const stageOptions = Object.entries(hiringStages[kind as keyof typeof hiringStages]);
   const superseded=new Set(history.map(h=>h.supersedes).filter(Boolean));
   const begin=(record:OutcomeRecord|null)=>{
-    setKind(record?.kind??outcomeKinds[section][0]);setReason(record?.reason_code??"unknown");setVerification(record?.verification??"unknown");setEditing(record??"new");
+    setStage(record?.stage??"");setKind(record?.kind??outcomeKinds[section][0]);setReason(record?.reason_code??"unknown");setVerification(record?.verification??"unknown");setEditing(record??"new");
   };
   return <section className="section" id="outcomes" aria-labelledby="outcomes-title">
     <div className="section-head"><h2 id="outcomes-title">Outcomes & corrections</h2>
@@ -117,14 +119,21 @@ export function OutcomePanel({section,id,history,view,canWrite,requestId}:{
       <h3>{entry?"Correct recorded outcome":"Record an outcome"}</h3>
       <MutationForm key={entry?.id??"new"} action={recordOutcome} label={entry?"Save correction":"Save outcome"}>
         <input type="hidden" name="view" value={view}/><input type="hidden" name="section" value={section}/><input type="hidden" name="record_id" value={id}/><input type="hidden" name="request_id" value={requestId}/>
-        {entry?<><input type="hidden" name="supersedes" value={entry.id}/><input type="hidden" name="kind" value={kind}/><p>Correcting {kindLabels[kind]} · {entry.stage}</p></>:
-        <label className="field">Object / workflow<select name="kind" value={kind} onChange={e=>{setKind(e.target.value);setReason("unknown");}}>
+        {entry?<><input type="hidden" name="supersedes" value={entry.id}/><input type="hidden" name="kind" value={kind}/><p>Correcting {kindLabels[kind]} · {hiringStageLabel(entry.kind,entry.stage)}</p></>:
+        <label className="field">Object / workflow<select name="kind" value={kind} onChange={e=>{setKind(e.target.value);setStage("");setReason("unknown");}}>
           {outcomeKinds[section].map(k=><option key={k} value={k}>{kindLabels[k]}</option>)}
         </select></label>}
-        <label className="field">Stage<input name="stage" maxLength={120} required placeholder="e.g. shortlist review" defaultValue={entry?.stage??""}/></label>
+        {stageOptions.length > 0 ? <label className="field">Stage
+          <select key={kind} name="stage" required value={stage} onChange={e=>setStage(e.target.value)}>
+            <option value="" disabled>Select stage</option>
+            {entry&&!Object.hasOwn(hiringStages[kind as keyof typeof hiringStages],entry.stage)&&
+              <option value={entry.stage}>{entry.stage} (historical)</option>}
+            {stageOptions.map(([code,label])=><option key={code} value={code}>{label}</option>)}
+          </select>
+        </label> : <label className="field">Stage<input name="stage" maxLength={120} required defaultValue={entry?.stage??""}/></label>}
         <div className="field-pair">
-          <label className="field">Outcome<select name="outcome" required defaultValue={entry?.outcome??"unsuccessful"}>{outcomes.map(v=><option key={v} value={v}>{humanize(v)}</option>)}</select></label>
-          <label className="field">Event date<input name="occurred_on" type="date" required max={todayIndia()} defaultValue={entry?.occurred_on??todayIndia()}/></label>
+          <label className="field">Outcome<select name="outcome" key={stage} required defaultValue={stage===entry?.stage?entry?.outcome??"unknown":"unknown"}>{outcomes.map(v=><option key={v} value={v}>{hiringOutcomeLabel(kind,stage,v)}</option>)}</select></label>
+          <label className="field">Event date<input name="occurred_on" type="date" required max={todayIndia()} defaultValue={entry?.occurred_on??""}/></label>
         </div>
         <label className="field">Reason category<select name="reason_code" value={reason} onChange={e=>setReason(e.target.value)}>{outcomeReasons[kind].map(r=><option key={r} value={r}>{humanize(r)}</option>)}</select></label>
         <label className="field">Factual context<textarea name="context" maxLength={1000} required={reason==="other"} defaultValue={entry?.context??""}/></label>
@@ -138,8 +147,8 @@ export function OutcomePanel({section,id,history,view,canWrite,requestId}:{
     </div>}
     {!history.length&&<p className="notice">No outcomes recorded for this record.</p>}
     <ol className="history-list">{history.map(h=><li key={h.id} className="history-entry">
-      <div className="entry-heading"><strong>{kindLabels[h.kind]} · {humanize(h.outcome)}</strong><span className="status-chip">{superseded.has(h.id)?"Superseded":humanize(h.verification)}</span></div>
-      <p className="history-reason">{humanize(h.reason_code)} · {h.stage} · <time dateTime={h.occurred_on}>{h.occurred_on}</time></p>
+      <div className="entry-heading"><strong>{kindLabels[h.kind]} · {hiringOutcomeLabel(h.kind,h.stage,h.outcome)}</strong><span className="status-chip">{superseded.has(h.id)?"Superseded":humanize(h.verification)}</span></div>
+      <p className="history-reason">{humanize(h.reason_code)} · {hiringStageLabel(h.kind,h.stage)} · <time dateTime={h.occurred_on}>{h.occurred_on}</time></p>
       <p>{h.context||"No additional context recorded."}</p>
       <dl className="detail-grid compact"><div><dt>Source</dt><dd>{h.source||"Not recorded"}</dd></div><div><dt>Evidence</dt><dd>{h.evidence||"Not recorded"}</dd></div>{h.follow_up&&<div><dt>Follow-up</dt><dd>{h.follow_up} · {h.follow_up_owner}</dd></div>}</dl>
       <Actor id={h.recorded_by} at={h.recorded_at}/>
@@ -150,10 +159,11 @@ export function OutcomePanel({section,id,history,view,canWrite,requestId}:{
 
 export function RequirementStatePanel({id,history,view}:{id:string;history:RequirementState[];view:string}){
   const current=history[0], [correction,setCorrection]=useState(false);
-  const available=!current||correction?Object.keys(requirementTransitions):(requirementTransitions[current.status]??[]);
+  const status=currentHiringRequirementState(current?.status) as keyof typeof hiringRequirementTransitions | undefined;
+  const available=!status||correction?Object.keys(hiringRequirementTransitions):(hiringRequirementTransitions[status]??[]);
   return <section className="section" id="requirement-state">
-    <div className="section-head"><h2>Requirement state</h2><span className="status-chip">{humanize(current?.status)}</span></div>
-    <p>{current?"See recorded state history. Reopen or correct a state with a factual reason.":"Legacy requirement: workflow state has not been recorded. Confirm the actual state; do not infer it from tracker text."}</p>
+    <div className="section-head"><h2>Requirement state</h2><span className="status-chip">{humanize(status)}</span></div>
+    <p>{current?"See recorded state history. Reopen or correct a state with a factual reason.":"Confirm the current role state and record the source."}</p>
     <details className="workflow-disclosure"><summary>{current?"Update or correct state":"Record initial state"}</summary>
       <MutationForm action={changeRequirement} label="Record state">
         <input type="hidden" name="view" value={view}/><input type="hidden" name="record_id" value={id}/><input type="hidden" name="version" value={current?.version??0}/>
