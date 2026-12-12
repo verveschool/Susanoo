@@ -1,0 +1,73 @@
+-- DRAFT ONLY. Not a deployable migration; review live schema and test in isolation first.
+-- Explicit recruiter activity, independently of candidate assignment and submission stage.
+-- No historical events are manufactured from imported records or last-modified times.
+begin;
+
+create table public.candidate_activity (
+  id uuid primary key default gen_random_uuid(),
+  candidate_id uuid not null references public.candidates(id) on delete restrict,
+  actor_user_id uuid not null default auth.uid(),
+  actor_scout_id uuid references public.scouts(id) on delete restrict,
+  activity_type text not null check (activity_type in ('call_attempt','message_sent','note_added')),
+  outcome text,
+  body text check (body is null or length(btrim(body)) between 1 and 4000),
+  recorded_at timestamptz not null default statement_timestamp(),
+  constraint valid_activity_details check (
+    (activity_type='call_attempt' and outcome is not null and outcome in
+      ('connected','no_answer','unreachable','other'))
+    or (activity_type='message_sent' and outcome is null)
+    or (activity_type='note_added' and outcome is null and body is not null)
+  )
+);
+
+create index candidate_activity_candidate_time
+  on public.candidate_activity(candidate_id, recorded_at desc);
+create index candidate_activity_actor_time
+  on public.candidate_activity(actor_user_id, recorded_at desc);
+
+alter table public.candidate_activity enable row level security;
+revoke all on public.candidate_activity from public, anon, authenticated;
+grant select on public.candidate_activity to authenticated;
+grant insert(id,candidate_id,activity_type,outcome,body)
+  on public.candidate_activity to authenticated;
+
+-- Snapshot the signed-in actor's scout identity, never the candidate's current owner.
+-- No SECURITY DEFINER: existing membership and candidate policies remain in force.
+create function public.stamp_candidate_activity() returns trigger
+language plpgsql security invoker set search_path = '' as $$
+declare member_role text; member_scout uuid;
+begin
+  select m.role, m.scout_id into member_role, member_scout
+    from public.workspace_members m where m.user_id = auth.uid();
+  if member_role is null or member_role not in ('executive','scout') then
+    raise exception 'Internal workspace membership required' using errcode='42501';
+  end if;
+  new.actor_user_id := auth.uid();
+  new.actor_scout_id := member_scout;
+  new.recorded_at := statement_timestamp();
+  return new;
+end
+$$;
+revoke all on function public.stamp_candidate_activity() from public, anon, authenticated;
+
+create trigger stamp_candidate_activity
+  before insert on public.candidate_activity
+  for each row execute function public.stamp_candidate_activity();
+
+create policy read_candidate_activity on public.candidate_activity
+  for select to authenticated using (
+    exists(select 1 from public.workspace_members m
+      where m.role='executive' or
+        (m.role='scout' and m.user_id=candidate_activity.actor_user_id))
+  );
+
+create policy add_candidate_activity on public.candidate_activity
+  for insert to authenticated with check (
+    actor_user_id = (select auth.uid())
+    and exists(select 1 from public.workspace_members m
+      where m.role in ('executive','scout')
+      and m.scout_id is not distinct from candidate_activity.actor_scout_id)
+    and exists(select 1 from public.candidates c where c.id=candidate_activity.candidate_id)
+  );
+-- No authenticated UPDATE or DELETE grants: corrections will need an explicit, audited path.
+commit;
