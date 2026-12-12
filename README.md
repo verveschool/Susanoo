@@ -28,7 +28,7 @@ Use a publishable or legacy anon key, never a secret/service-role key. No real r
 
 The new additive migration adds contextual versioned actions, stage-specific outcomes/corrections, requirement state history, role-bound assessment criteria/evidence, separate legal entities/agreement versions, versioned commercial-rule transcription, explicit placement-to-agreement links and release/create audit events. Earlier tracker values remain; missing context is unknown. A data-free readiness RPC gates the enhanced UI. Until installed, legacy screens remain available and the limitation is labelled.
 
-Financial posting, tax calculations and reconciliation are not connected. Finance displays unavailable stages (not zero); synthetic mode contains a read-only lineage example. See IMPLEMENTATION-REVIEW.md for review and launch gates. Old SQLite store and draft SQL remain development references only.
+Financial posting, tax calculations and reconciliation are not connected. Finance displays unavailable stages (not zero); synthetic mode contains a read-only lineage example. See [Hiring workflow](HIRING-WORKFLOW.md) for the stage definitions and reporting rules, and [Implementation review](IMPLEMENTATION-REVIEW.md) for launch gates. Old SQLite store and draft SQL remain development references only.
 
 ## Development and isolated QA
 

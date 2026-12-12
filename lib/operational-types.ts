@@ -1,7 +1,7 @@
-import { actionStates, actionTransitions, outcomeReasons, requirementTransitions, terminalActionStates, workflowDate } from "./workflow.mjs";
-export { actionStates, actionTransitions, outcomeReasons, requirementTransitions, terminalActionStates, workflowDate };
+import { actionStates, actionTransitions, outcomeReasons, requirementTransitions, currentHiringRequirementState, hiringRequirementTransitions, hiringStages, hiringOutcomeLabels, validHiringStage, terminalActionStates, workflowDate } from "./workflow.mjs";
+export { actionStates, actionTransitions, outcomeReasons, requirementTransitions, currentHiringRequirementState, hiringRequirementTransitions, hiringStages, hiringOutcomeLabels, validHiringStage, terminalActionStates, workflowDate };
 export type ActionStatus = keyof typeof actionStates;
-export type RequirementStatus = keyof typeof requirementTransitions;
+export type RequirementStatus = keyof typeof requirementTransitions | keyof typeof hiringRequirementTransitions;
 export const activeStatuses: ActionStatus[] = ["open","in_progress","blocked"];
 export const relatedFields = {
   partners:"related_partner_id", requirements:"related_requirement_id", candidates:"related_candidate_id",
@@ -22,6 +22,15 @@ export function humanize(value?: string | null) {
   if (!value) return "Not recorded";
   const text = value.replaceAll("_"," ");
   return text.charAt(0).toUpperCase()+text.slice(1);
+}
+export function hiringStageLabel(kind: string, stage: string) {
+  return (hiringStages as Record<string, Record<string, string>>)[kind]?.[stage] ?? stage;
+}
+export function hiringOutcomeLabel(kind: string, stage: string, outcome: string) {
+  if (Object.hasOwn(hiringStages[kind as keyof typeof hiringStages] ?? {}, stage)) {
+    return (hiringOutcomeLabels as Record<string, Record<string, string>>)[stage]?.[outcome] ?? humanize(outcome);
+  }
+  return humanize(outcome);
 }
 export function isRelatedSection(key: string): key is RelatedSection { return Object.hasOwn(relatedFields,key); }
 export function isOutcomeSection(key: string): key is OutcomeSection { return Object.hasOwn(targetFields,key); }
