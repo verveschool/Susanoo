@@ -1,9 +1,9 @@
 import "server-only";
 import { cookies } from "next/headers";
 
-// The Supabase publishable key identifies this project. Each request uses the operator's own JWT.
-const endpoint = "https://iwayboxgzxhpjsdnfaek.supabase.co";
-const publishableKey = "sb_publishable_r-h_uRIPoy0cho2XDcoHfA_7oMFNgap";
+import { backendConfig } from "./backend-config.mjs";
+export { backendConfig };
+
 export const sessionCookie = "susanoo_access";
 
 export async function request(
@@ -13,12 +13,14 @@ export async function request(
   method = body ? "POST" : "GET",
   headers: Record<string, string> = {},
 ) {
-  return fetch(endpoint + path, {
+  const config = backendConfig();
+  if (!config) throw new Error("Workspace backend is not configured");
+  return fetch(config.endpoint + path, {
     method,
     cache: "no-store",
     headers: {
       ...headers,
-      apikey: publishableKey,
+      apikey: config.publishableKey,
       ...(token ? { Authorization: "Bearer " + token } : {}),
       "Content-Type": "application/json",
     },
@@ -44,6 +46,18 @@ export async function membership(token: string): Promise<Membership | null> {
   return (await res.json())[0] ?? null;
 }
 
+// Missing migration is a distinct readiness state; other API failures are errors.
+export async function workflowReady(token: string) {
+  const response = await request("/rest/v1/rpc/workspace_workflow_version", token);
+  if (response.status === 404) return false;
+  if (!response.ok) throw new Error("Workflow readiness unavailable");
+  return Number(await response.json()) >= 2;
+}
+
+export function validId(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
 export const sections = {
   partners: "Partners",
   requirements: "Requirements",
@@ -59,22 +73,30 @@ export function isSection(key: string): key is Section {
 }
 
 const projections: Record<Section, string> = {
-  partners: "id,name",
-  candidates: "id,name,email",
-  actions: "id,title,complete",
-  requirements: "id,title,partners(name)",
+  partners: "id,name,created_at",
+  candidates: "id,name,email,created_at",
+  actions: "id,title,complete,created_at",
+  requirements: "id,title,partner_id,created_at,partners(name)",
   submissions:
-    "id,display_stage,source_url,scouts(name),candidates(name),requirements(title,partners(name))",
+    "id,display_stage,source_url,source_date_text,source_stage,requirement_id,candidate_id,created_at,scout_id,scouts(name),candidates(name),requirements(title,partner_id,partners(name))",
   interviews:
-    "id,scheduled_at,scheduled_on,round_label,submissions(candidates(name),requirements(title,partners(name)))",
+    "id,scheduled_at,scheduled_on,round_label,submission_id,created_at,submissions(candidates(name),requirements(title,partner_id,partners(name)))",
   placements:
-    "id,joined_on,submissions(candidates(name),requirements(title,partners(name)))",
+    "id,joined_on,submission_id,created_at,submissions(candidates(name),requirements(title,partner_id,partners(name)))",
 };
 type RecordLabel = { name: string };
-type Requirement = { title: string; partners: RecordLabel };
-type Submission = { candidates: RecordLabel; requirements: Requirement };
-type Row = Partial<Requirement & Submission> & {
+type Requirement = { title: string; partners: RecordLabel | null; partner_id?: string };
+type Submission = { candidates: RecordLabel | null; requirements: Requirement | null };
+export type WorkspaceRow = Partial<Requirement & Submission> & {
   id: string;
+  created_at?: string;
+  partner_id?: string;
+  requirement_id?: string;
+  candidate_id?: string;
+  submission_id?: string;
+  scout_id?: string;
+  source_stage?: string;
+  source_date_text?: string;
   name?: string;
   email?: string;
   scheduled_at?: string;
@@ -89,10 +111,10 @@ type Row = Partial<Requirement & Submission> & {
 };
 function submissionLabel(submission: Submission) {
   return [
-    submission.candidates.name,
-    submission.requirements.title,
-    submission.requirements.partners.name,
-  ].join(" · ");
+    submission.candidates?.name,
+    submission.requirements?.title,
+    submission.requirements?.partners?.name,
+  ].filter(Boolean).join(" · ");
 }
 
 export async function records(
@@ -125,7 +147,7 @@ export async function records(
     token,
   );
   if (!res.ok) throw new Error("Workspace records could not be loaded");
-  const rows: Row[] = await res.json();
+  const rows: WorkspaceRow[] = await res.json();
   return {
     more: rows.length > pageSize,
     items: rows.slice(0, pageSize).map((r) => ({
@@ -157,4 +179,23 @@ export async function records(
             (r.complete === undefined ? "" : r.complete ? "Complete" : "Open")),
     })),
   };
+}
+
+export async function recordById(table: Section, id: string, token: string): Promise<WorkspaceRow | null> {
+  if (!validId(id)) return null;
+  const response = await request("/rest/v1/" + table + "?select=" + projections[table] + "&id=eq." + id + "&limit=1", token);
+  if (!response.ok) throw new Error("Record unavailable");
+  return (await response.json())[0] ?? null;
+}
+export function recordTitle(row: WorkspaceRow) {
+  return row.submissions ? submissionLabel(row.submissions) :
+    row.candidates && row.requirements ? submissionLabel({candidates:row.candidates,requirements:row.requirements}) :
+    row.name ?? row.title ?? "Record";
+}
+
+export type DirectoryEntry = {id:string;name:string};
+export async function directory(token:string,table:"scouts"|"partners"):Promise<DirectoryEntry[]> {
+  const res=await request("/rest/v1/"+table+"?select=id,name&order=name.asc",token);
+  if(!res.ok)throw new Error("Directory unavailable");
+  return res.json();
 }

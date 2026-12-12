@@ -1,20 +1,10 @@
 import Link from "next/link";
-import { request, type Membership } from "../lib/workspace";
+import { request, directory, type Membership } from "../lib/workspace";
 import { sendScoutMessage, revokeRelease } from "./operations";
 import { SaveButton } from "./form-controls";
+import { actionRecords } from "../lib/operational-records";
+import { ActionList } from "./action-queue";
 
-export type DirectoryEntry = { id: string; name: string };
-export async function directory(
-  token: string,
-  table: "scouts" | "partners",
-): Promise<DirectoryEntry[]> {
-  const res = await request(
-    "/rest/v1/" + table + "?select=id,name&order=name.asc",
-    token,
-  );
-  if (!res.ok) throw new Error("Directory unavailable");
-  return res.json();
-}
 async function count(token: string, path: string) {
   const res = await request("/rest/v1/" + path, token, undefined, "HEAD", {
     Prefer: "count=exact",
@@ -28,19 +18,21 @@ export async function ScoutWorkspace({
   member,
   selected,
   notice,
+  enhanced,
 }: {
   token: string;
   member: Membership;
   selected?: string;
   notice?: string;
+  enhanced:boolean;
 }) {
   const scouts = await directory(token, "scouts");
   const scout = scouts.find((s) => s.id === (member.scout_id ?? selected));
   const scope = scout ? "&scout_id=eq." + scout.id : "";
-  const [submissions, actions, res, stageResponse, messageResponse] =
+  const [submissions, actions, res, stageResponse, messageResponse, queue] =
     await Promise.all([
       count(token, "submissions?select=id&limit=1" + scope),
-      count(token, "actions?select=id&complete=eq.false&limit=1" + scope),
+      count(token, "actions?select=id&"+(enhanced?"status=in.(open,in_progress,blocked)":"complete=eq.false")+"&limit=1" + scope),
       request(
         "/rest/v1/submissions?select=id,display_stage,candidates(name),requirements(title,partners(name)),scouts(name)&order=created_at.desc&limit=12" +
           scope,
@@ -58,6 +50,7 @@ export async function ScoutWorkspace({
             token,
           )
         : null,
+      enhanced?actionRecords(token,{scout:scout?.id,limit:5}):null,
     ]);
   if (!res.ok || !stageResponse.ok || (messageResponse && !messageResponse.ok))
     throw new Error("Scout work unavailable");
@@ -143,7 +136,7 @@ export async function ScoutWorkspace({
             "/?view=team&section=actions" + (scout ? "&scout=" + scout.id : "")
           }
         >
-          <span>Open actions</span>
+          <span>Actions needing attention</span>
           <strong>{actions}</strong>
           <small>Follow ups to complete</small>
         </Link>
@@ -153,6 +146,7 @@ export async function ScoutWorkspace({
           <small>Find requirements</small>
         </Link>
       </div>
+      {queue&&<section className="section"><div className="section-head"><h2>Next actions</h2><a className="record-link" href={"/?view=team&section=actions"+scope.replace("&scout_id=eq.","&scout=")}>View queue</a></div><ActionList items={queue.items} view="team" scout={scout?.id}/></section>}
       <section className="section">
         <div className="section-head">
           <h2>Pipeline by stage</h2>
@@ -231,7 +225,7 @@ export async function ScoutWorkspace({
                         ["Candidate", "Company", "Role", "Stage", "Scout"][i]
                       }
                     >
-                      {v || "Not recorded"}
+                      {i===0&&enhanced?<a className="record-link" href={"/?view=team&section=submissions&record="+r.id}>{v||"Record"}</a>:v || "Not recorded"}
                     </td>
                   ))}
                 </tr>
@@ -309,11 +303,13 @@ export async function PartnerWorkspace({
   member,
   selected,
   section,
+  notice,
 }: {
   token: string;
   member: Membership;
   selected?: string;
   section: string;
+  notice?:string;
 }) {
   const partners = await directory(token, "partners");
   const partner =
@@ -354,6 +350,7 @@ export async function PartnerWorkspace({
           </p>
         </div>
       </div>
+      {notice&&<p role="status" className="notice">{notice}</p>}
       {member.role === "executive" && (
         <form className="record-search">
           <input type="hidden" name="view" value="partner" />

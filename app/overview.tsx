@@ -1,6 +1,9 @@
-import Link from "next/link";
 import { records, request, type Section } from "../lib/workspace";
 import { href, type View } from "./workspace-shell";
+import { actionRecords } from "../lib/operational-records";
+import { ActionList } from "./action-queue";
+import { FinancialSummary } from "./finance";
+import { backendConfig } from "../lib/workspace";
 
 async function total(section: Section, token: string) {
   const res = await request(
@@ -23,7 +26,7 @@ const notes: Record<string, string> = {
   candidates: "People in the pipeline",
   interviews: "Recorded interview rounds",
 };
-export async function Overview({ view, token }: { view: View; token: string }) {
+export async function Overview({ view, token, enhanced }: { view: View; token: string; enhanced:boolean }) {
   const team = view === "team";
   const keys: Section[] = team
     ? ["candidates", "submissions", "interviews"]
@@ -31,31 +34,32 @@ export async function Overview({ view, token }: { view: View; token: string }) {
   const [counts, latest, actions] = await Promise.all([
     Promise.all(keys.map((k) => total(k, token))),
     records(team ? "interviews" : "placements", token),
-    request(
+    enhanced ? actionRecords(token,{limit:5}) : request(
       "/rest/v1/actions?select=id,title&complete=eq.false&order=created_at.desc&limit=5",
       token,
     ),
   ]);
-  if (!actions.ok) throw new Error("Workspace actions unavailable");
-  const queue: { id: string; title: string }[] = await actions.json();
+  if (actions instanceof Response && !actions.ok) throw new Error("Workspace actions unavailable");
+  const queue: {id:string;title:string}[] = actions instanceof Response ? await actions.json() : [];
+  const actionItems=actions instanceof Response?null:actions.items;
   return (
     <>
       <div className="page-title">
-        <h1>{team ? "My work" : "Company overview"}</h1>
+        <div><h1>{team ? "My work" : "Company overview"}</h1><p>{backendConfig()?.mode==="synthetic"?"Synthetic hiring records":"Authenticated hiring records"} · all recorded activity · as of page load (IST)</p></div>
         {team && (
-          <Link
-            prefetch={false}
+          <a
+
             className="verve-primary primary"
             href={href(view, "candidates") + "&add=1"}
           >
             Add candidate
-          </Link>
+          </a>
         )}
       </div>
       <div className={"stats " + (team ? "three" : "four")}>
         {keys.map((key, i) => (
-          <Link
-            prefetch={false}
+          <a
+
             className="stat"
             href={href(key === "submissions" ? "team" : view, key)}
             key={key}
@@ -63,26 +67,27 @@ export async function Overview({ view, token }: { view: View; token: string }) {
             <span>{key[0].toUpperCase() + key.slice(1)}</span>
             <strong>{counts[i]}</strong>
             <small>{notes[key]}</small>
-          </Link>
+          </a>
         ))}
       </div>
       <section className="section">
         <div className="section-head">
           <h2>{team ? "Your next actions" : "Needs a decision"}</h2>
-          <Link prefetch={false} href={href(view, "actions")}>
+          <a href={href(view, "actions")}>
             View actions
-          </Link>
+          </a>
         </div>
-        {queue.length ? (
+        {actionItems?<ActionList items={actionItems} view={view}/>:queue.length ? (
           <ul>
             {queue.map((a) => (
-              <li key={a.id}>{a.title}</li>
+              <li key={a.id}><a className="record-link" href={href(view,"actions")}>{a.title}</a> · context not yet connected</li>
             ))}
           </ul>
         ) : (
           <p>No open actions.</p>
         )}
       </section>
+      {!team&&<FinancialSummary view={view} compact/>}
       <section className="section">
         <div className="section-head">
           <h2>
@@ -90,12 +95,12 @@ export async function Overview({ view, token }: { view: View; token: string }) {
               ? "Recently recorded interviews"
               : "Recently recorded placements"}
           </h2>
-          <Link
-            prefetch={false}
+          <a
+
             href={href(view, team ? "interviews" : "placements")}
           >
             View all
-          </Link>
+          </a>
         </div>
         <div className="table-wrap">
           <table>
@@ -126,7 +131,7 @@ export async function Overview({ view, token }: { view: View; token: string }) {
                       }
                       key={i}
                     >
-                      {val}
+                      {i===0&&enhanced?<a className="record-link" href={href(view,team?"interviews":"placements")+"&record="+r.id}>{val||"Record"}</a>:val}
                     </td>
                   ))}
                 </tr>

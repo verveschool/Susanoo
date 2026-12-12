@@ -1,8 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { sections, type Membership } from "../lib/workspace";
-import { signOut } from "./operations";
-import { LayoutDashboard, CheckSquare, Building2, BriefcaseBusiness, UsersRound, FileText, CalendarDays, UserCheck, Wallet, Receipt, ShieldCheck, LogOut, PanelLeft, ChevronRight } from "lucide-react";
+import { sections, backendConfig, type Membership } from "../lib/workspace";
+import { SignOutButton } from "./account-controls";
+import { MobileMenu } from "./mobile-menu";
+import { LayoutDashboard, CheckSquare, Building2, BriefcaseBusiness, UsersRound, FileText, CalendarDays, UserCheck, Wallet, Receipt, ShieldCheck, ChevronRight } from "lucide-react";
 
 const icons: Record<string, typeof LayoutDashboard> = {
   overview: LayoutDashboard, actions: CheckSquare, partners: Building2,
@@ -64,6 +65,7 @@ export function Shell({
   member: Membership;
   partner?: string;
 }) {
+  const synthetic=backendConfig()?.mode==="synthetic";
   const navigation = menus[view].map((key) => (
     <Link
       prefetch={false}
@@ -91,10 +93,7 @@ export function Shell({
       </aside>
       <div className="body">
         <header className="topbar">
-          <details className="mobile-nav">
-            <summary aria-label="Open navigation"><PanelLeft size={21} strokeWidth={1.8} aria-hidden="true"/></summary>
-            <nav>{navigation}</nav>
-          </details>
+          <MobileMenu>{navigation}</MobileMenu>
           <div className="workspace-location"><span>Workspace</span><ChevronRight size={14} aria-hidden="true"/><strong>{labels[section] ?? "Overview"}</strong></div>
           <nav className="workspace-switch" aria-label="Workspace views">
             {(["executive", "team", "partner"] as const)
@@ -117,13 +116,15 @@ export function Shell({
                 </Link>
               ))}
           </nav>
-          <form className="account" action={signOut}>
-            <button className="outline" aria-label="Sign out"><LogOut size={16} strokeWidth={1.8} aria-hidden="true"/><span>Sign out</span></button>
-          </form>
+          {synthetic&&<span className="environment-tag" role="note">Synthetic test · no live data</span>}
+          <SignOutButton className="account" />
         </header>
-        <main id="content">{children}</main>
-        <nav className="mobile-bottom" aria-label="Quick navigation">
-          {menus[view].slice(0, 5).map((key) => (
+        <main id="content" tabIndex={-1}>
+          {synthetic&&<p className="synthetic-notice notice" role="note"><strong>Synthetic test workspace.</strong> Isolated fictional records; do not enter real information.</p>}
+          {children}
+        </main>
+        <nav className={"mobile-bottom"+(view==="partner"?" partner-bottom":"")} aria-label="Quick navigation">
+          {(view==="executive"?["overview","actions","requirements","placements","finance"]:view==="team"?["overview","actions","submissions","calendar","candidates"]:menus.partner).map((key) => (
             <Link
               prefetch={false}
               href={

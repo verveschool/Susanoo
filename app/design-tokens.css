@@ -1,4 +1,4 @@
-/* Verveschool shared web tokens. Keep the public site and demo copies in sync. */
+/* VerveSchool shared web tokens. Keep the public site and Workspace copies in sync. */
 :root {
   color-scheme: dark;
   --verve-canvas: #141416;
@@ -22,6 +22,10 @@
   --verve-radius-overlay: 12px;
   --verve-overlay-shadow: 0 8px 24px rgb(0 0 0 / 20%);
   --verve-quick: 140ms ease-out;
+  --verve-success: #91dfba;
+  --verve-warning: #f1c579;
+  --verve-error: #ffb1b3;
+  --verve-info: #aecbfa;
   --verve-focus: 2px solid var(--verve-accent-ink);
   --verve-focus-offset: 3px;
 }

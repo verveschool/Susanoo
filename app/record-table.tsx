@@ -6,6 +6,7 @@ type Item = {
   id: string;
   cells: string[];
   source?: string;
+  detailHref?: string;
   openAction: boolean;
   canRelease?: boolean;
 };
@@ -55,7 +56,7 @@ export function RecordTable({
               <tr key={row.id}>
                 {row.cells.map((c, i) => (
                   <td key={i} data-label={headers[i]}>
-                    {i === 0 ? (
+                    {i === 0 && row.detailHref ? <a className="row-link" href={row.detailHref}>{c||"Open record"}</a> : i === 0 ? (
                       <button
                         className="row-link"
                         onClick={() => {
