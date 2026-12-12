@@ -626,3 +626,10 @@ main > :nth-last-child(2) { margin-bottom: 32px; }
 }
 
 @media(max-width:800px){.restored .mobile-bottom.partner-bottom {grid-template-columns:repeat(3,minmax(0,1fr));}}
+.publication {max-width:760px;margin-block:18px}
+.publication summary {cursor:pointer;min-height:44px;padding-block:12px;font-weight:600;overflow-wrap:anywhere}
+.publication form {display:grid;gap:16px;max-width:600px;margin-block:20px}
+.publication label {display:block}
+.publication :is(input:not([type=checkbox]),textarea){display:block;width:100%;margin-top:6px;padding:10px;font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:10px}
+.publication input[type=checkbox]{width:18px;height:18px;vertical-align:middle}
+.publication button {min-height:44px;justify-self:start;cursor:pointer}

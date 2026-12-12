@@ -1,3 +1,4 @@
+import {Publications} from "./public-openings";
 import { ChoiceField, SaveButton } from "./form-controls";
 import { RecordTable } from "./record-table";
 import { Shell, href, type View } from "./workspace-shell";
@@ -291,6 +292,7 @@ export default async function Home({
         )}
       </div>
       {notice&&<p role="status" className="notice">{notice}</p>}
+      {section==="requirements"&&view==="executive"&&member.role==="executive"&&!adding&&<Publications token={token} notice={params.publication}/>}
       {!enhanced&&section==="actions"&&<p className="notice">Legacy action records are available. Detailed status, ownership and audit histories require the operational workflow migration.</p>}
       {adding && (
         <section className="card">
