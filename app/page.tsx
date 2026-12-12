@@ -1,3 +1,4 @@
+import {Inbox} from "./enquiries";
 import {Publications} from "./public-openings";
 import { ChoiceField, SaveButton } from "./form-controls";
 import { RecordTable } from "./record-table";
@@ -135,6 +136,7 @@ export default async function Home({
       );
     }
   }
+  if(key==="enquiries"&&member.role==="executive"&&view==="executive")return <Shell view={view} section={key} member={member}><Inbox token={token} page={Math.min(100000,Math.max(0,Math.floor(Number(params.page)||0)))}/></Shell>
   const enhanced=await workflowReady(token);
   if (view === "team" && key === "overview")
     return (

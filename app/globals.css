@@ -633,3 +633,10 @@ main > :nth-last-child(2) { margin-bottom: 32px; }
 .publication :is(input:not([type=checkbox]),textarea){display:block;width:100%;margin-top:6px;padding:10px;font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:10px}
 .publication input[type=checkbox]{width:18px;height:18px;vertical-align:middle}
 .publication button {min-height:44px;justify-self:start;cursor:pointer}
+.inbox{max-width:760px;overflow-wrap:anywhere}
+.inbox details{margin:16px 0}
+.inbox summary{cursor:pointer;min-height:44px}
+.inbox summary strong,.inbox details a{display:block;margin:10px 0}
+.inbox details p{white-space:pre-wrap;margin-block:16px}
+.inbox details a{text-decoration:underline}
+.inbox form{margin-top:20px}

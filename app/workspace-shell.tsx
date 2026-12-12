@@ -6,7 +6,7 @@ import { MobileMenu } from "./mobile-menu";
 import { LayoutDashboard, CheckSquare, Building2, BriefcaseBusiness, UsersRound, FileText, CalendarDays, UserCheck, Wallet, Receipt, ShieldCheck, ChevronRight } from "lucide-react";
 
 const icons: Record<string, typeof LayoutDashboard> = {
-  overview: LayoutDashboard, actions: CheckSquare, partners: Building2,
+  enquiries: FileText, overview: LayoutDashboard, actions: CheckSquare, partners: Building2,
   requirements: BriefcaseBusiness, candidates: UsersRound, submissions: FileText,
   interviews: UserCheck, calendar: CalendarDays, placements: UserCheck,
   finance: Wallet, collections: Receipt, readiness: ShieldCheck,
@@ -18,6 +18,7 @@ const menus = {
   executive: [
     "overview",
     "actions",
+    "enquiries",
     "partners",
     "requirements",
     "calendar",
@@ -42,6 +43,7 @@ const menus = {
 const labels: Record<string, string> = {
   ...sections,
   overview: "Overview",
+  enquiries: "Website enquiries",
   finance: "Finance",
   collections: "Collections",
   readiness: "Rules & readiness",
