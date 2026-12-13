@@ -194,3 +194,68 @@ export async function revokeRelease(form: FormData) {
       (changed ? "saved" : res.ok?"conflict":"failed"),
   );
 }
+
+
+export async function saveCandidateProfile(form: FormData) {
+  const token = await session();
+  if (!token) redirect("/?notice=expired");
+  const member = await membership(token);
+  if (!member || member.role === "partner") redirect("/");
+  const id = String(form.get("id") ?? "");
+  const view = form.get("view") === "team" ? "team" : "executive";
+  const destination = "/?view=" + view + "&section=candidates&record=" + encodeURIComponent(id);
+  if (!validId(id)) redirect("/?notice=invalid");
+  const value = (key: string, max: number) => String(form.get(key) ?? "").trim().slice(0, max);
+  const numeric = (key: string, max: number) => {
+    const raw = value(key, 32);
+    if (!raw) return null;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0 || n > max) return undefined;
+    return n;
+  };
+  const url = (key: string) => {
+    const raw = value(key, 1000);
+    if (!raw) return null;
+    try { return new URL(raw).protocol === "https:" ? raw : undefined; }
+    catch { return undefined; }
+  };
+  const experience = numeric("total_experience", 60);
+  const currentCtc = numeric("current_ctc", 1000000000);
+  const expectedCtc = numeric("expected_ctc", 1000000000);
+  const graduation = value("graduation_year", 4);
+  const resume = url("resume_url");
+  const portfolio = url("portfolio_url");
+  if (experience === undefined || currentCtc === undefined || expectedCtc === undefined ||
+      (graduation && (!/^\d{4}$/.test(graduation) || Number(graduation) < 1970 || Number(graduation) > 2100)) ||
+      resume === undefined || portfolio === undefined) redirect(destination + "&notice=invalid");
+  const list = (key: string) => value(key, 1000).split(",").map(s => s.trim()).filter(Boolean).slice(0, 30);
+  const workMode = value("work_mode", 20);
+  const employment = value("employment_status", 30);
+  if ((workMode && !["onsite","hybrid","remote","flexible"].includes(workMode)) ||
+      (employment && !["employed","serving_notice","available","student","other"].includes(employment)))
+    redirect(destination + "&notice=invalid");
+  const payload = {
+    phone: value("phone", 40) || null,
+    city: value("city", 120) || null,
+    current_company: value("current_company", 160) || null,
+    current_title: value("current_title", 160) || null,
+    total_experience: experience,
+    education: value("education", 200) || null,
+    graduation_year: graduation ? Number(graduation) : null,
+    current_ctc: currentCtc,
+    expected_ctc: expectedCtc,
+    notice_period: value("notice_period", 100) || null,
+    skills: list("skills"),
+    industries: list("industries"),
+    preferred_locations: list("preferred_locations"),
+    work_mode: workMode || null,
+    employment_status: employment || null,
+    resume_url: resume,
+    portfolio_url: portfolio,
+    profile_summary: value("profile_summary", 2000) || null,
+    profile_updated_at: new Date().toISOString()
+  };
+  const res = await request("/rest/v1/candidates?id=eq." + id + "&select=id", token, payload, "PATCH", {"Prefer":"return=representation"});
+  const changed = res.ok && (await res.json()).length === 1;
+  redirect(destination + "&notice=" + (changed ? "saved" : res.status === 401 ? "expired" : "failed"));
+}
