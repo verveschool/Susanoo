@@ -47,6 +47,13 @@ export async function membership(token: string): Promise<Membership | null> {
 }
 
 // Missing migration is a distinct readiness state; other API failures are errors.
+export async function candidatePortfolioReady(token: string) {
+  const response = await request("/rest/v1/rpc/candidate_portfolio_version", token);
+  if (response.status === 404) return false;
+  if (!response.ok) throw new Error("Candidate portfolio readiness unavailable");
+  return Number(await response.json()) >= 1;
+}
+
 export async function workflowReady(token: string) {
   const response = await request("/rest/v1/rpc/workspace_workflow_version", token);
   if (response.status === 404) return false;
@@ -108,6 +115,26 @@ export type WorkspaceRow = Partial<Requirement & Submission> & {
   joined_on?: string;
   submissions?: Submission;
   complete?: boolean;
+  phone?: string | null;
+  city?: string | null;
+  current_company?: string | null;
+  current_title?: string | null;
+  total_experience?: number | null;
+  education?: string | null;
+  graduation_year?: number | null;
+  current_ctc?: number | null;
+  expected_ctc?: number | null;
+  notice_period?: string | null;
+  skills?: string[];
+  industries?: string[];
+  preferred_locations?: string[];
+  work_mode?: string | null;
+  employment_status?: string | null;
+  resume_url?: string | null;
+  portfolio_url?: string | null;
+  profile_summary?: string | null;
+  profile_updated_at?: string | null;
+  profile_verified_at?: string | null;
 };
 function submissionLabel(submission: Submission) {
   return [
@@ -183,7 +210,11 @@ export async function records(
 
 export async function recordById(table: Section, id: string, token: string): Promise<WorkspaceRow | null> {
   if (!validId(id)) return null;
-  const response = await request("/rest/v1/" + table + "?select=" + projections[table] + "&id=eq." + id + "&limit=1", token);
+  const portfolioFields = "phone,city,current_company,current_title,total_experience,education,graduation_year,current_ctc,expected_ctc,notice_period,skills,industries,preferred_locations,work_mode,employment_status,resume_url,portfolio_url,profile_summary,profile_updated_at,profile_verified_at";
+  const projection = table === "candidates" && await candidatePortfolioReady(token)
+    ? projections[table] + "," + portfolioFields
+    : projections[table];
+  const response = await request("/rest/v1/" + table + "?select=" + projection + "&id=eq." + id + "&limit=1", token);
   if (!response.ok) throw new Error("Record unavailable");
   return (await response.json())[0] ?? null;
 }
