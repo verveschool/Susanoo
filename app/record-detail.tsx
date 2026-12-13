@@ -8,6 +8,7 @@ import { PlacementAgreement } from "./placement-agreement";
 import { ActionList } from "./action-queue";
 import { releaseSubmission } from "./operations";
 import { SaveButton } from "./form-controls";
+import { CandidateProfile } from "./candidate-profile";
 import { href, type View } from "./workspace-shell";
 
 export async function RecordDetail({section,id,token,member,view,notice}:{section:RelatedSection;id:string;token:string;member:Membership;view:View;notice?:string}){
@@ -47,6 +48,7 @@ export async function RecordDetail({section,id,token,member,view,notice}:{sectio
       </dl>
       {row.source_url?.startsWith("https://docs.google.com/spreadsheets/")&&<a className="record-link" href={row.source_url} target="_blank" rel="noreferrer">Open original source tracker ↗</a>}
     </section>
+    {section==="candidates"&&member.role!=="partner"&&<CandidateProfile row={row} view={view}/>}
     {section==="placements"&&executive&&row.submissions?.requirements?.partner_id&&<PlacementAgreement id={id} partnerId={row.submissions.requirements.partner_id} token={token} view={view}/>}
     {section==="partners"&&executive&&<PartnerContext token={token} id={id} view={view}/>}
     {section==="requirements"&&executive&&<RequirementStatePanel key={states[0]?.version??0} id={id} history={states} view={view}/>}
