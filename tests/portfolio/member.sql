@@ -51,12 +51,15 @@ begin
     where id=person and scout_id=sid for update;
    if cid is null then raise exception 'Outside portfolio'; end if;
    if op='invite' then
+    if (select count(*) from public.candidates where lower(btrim(email))=dest)>1 then
+      raise exception 'Check duplicate profiles before sending an invitation';
+    end if;
     if dest is null or dest !~ '^[^@ ]+@[^@ ]+$' then raise exception 'Check the email first'; end if;
     insert into susanoo_private.members as m(candidate_id,scout_id,invite_email) values(cid,sid,dest)
       on conflict(candidate_id) do update set invited_at=now(),invite_email=excluded.invite_email,revoked_at=null,scout_id=excluded.scout_id
       where m.account_id is null;
     if not found then raise exception 'Account already linked'; end if;
-    return '"invited"';
+    return jsonb_build_object('email',dest);
    elsif op='revoke' then
     update susanoo_private.members set revoked_at=now() where candidate_id=cid and revoked_at is null;
     if not found then raise exception 'No current invitation or account'; end if;
@@ -82,7 +85,8 @@ begin
     return '"accepted"';
    end if;
    select c.id,c.scout_id into cid,sid from public.candidates c join susanoo_private.members m on m.candidate_id=c.id
-     where m.account_id=actor and m.revoked_at is null and c.scout_id=m.scout_id for update of c;
+     where m.account_id=actor and m.revoked_at is null and c.scout_id=m.scout_id
+      and exists(select 1 from public.workspace_members w where w.role='scout' and w.scout_id=m.scout_id) for update of c;
    if cid is null then raise exception 'Active membership required'; end if;
  end if;
  select * into member_row from susanoo_private.members where candidate_id=cid for update;
@@ -90,7 +94,7 @@ begin
  if not active and not (is_scout and op='read') then raise exception 'Active membership required'; end if;
  if op='read' then
    select jsonb_build_object('name',c.name,'scout',s.name,
-    'membership',case when active then 'active' when member_row.revoked_at is not null then 'revoked'
+    'membership',case when active then 'active' when member_row.revoked_at is not null and member_row.account_id is null then 'cancelled' when member_row.revoked_at is not null then 'revoked'
       when member_row.scout_id is distinct from sid then 'not invited'
       when member_row.invited_at<=now()-interval '7 days' then 'expired' else 'invited' end,
     'profile',jsonb_build_object('industry',case when p.candidate_id is null then array_to_string(c.industries,', ') else p.industry end,

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import {notFound,redirect} from "next/navigation";
-import {backendConfig,request,session} from "../../lib/workspace";
+import {cookies} from "next/headers";
+import {confirmCode,issueCode} from "../../lib/portfolio-auth.mjs";
+import {backendConfig,request,session,sessionCookie,validId} from "../../lib/workspace";
 import {SignOutButton} from "../account-controls";
 import Search from "./search";
 
@@ -15,6 +17,40 @@ type Profile = {
   jobs:Array<{id:string; title:string; state:string; note:string|null; open:boolean}>;
 };
 
+async function signInWithCode(form:FormData){
+  "use server";
+  const config=backendConfig();
+  if(config?.mode!=="synthetic" || process.env.PORTFOLIO_TEST_OTP!=="enabled") notFound();
+  const email=String(form.get("email")??"").trim();
+  if(form.get("intent")==="send"){
+    await issueCode(config,process.env,request,email);
+    redirect("/portfolio?result=check");
+  }
+  const verified=await confirmCode(config,process.env,request,email,String(form.get("code")??"").trim());
+  if(!verified) redirect("/portfolio?result=invalid");
+  (await cookies()).set(sessionCookie,verified.token,{
+    httpOnly:true,sameSite:"lax",path:"/",maxAge:verified.maxAge,
+    secure:process.env.NODE_ENV==="production" && !config.endpoint.startsWith("http://127.0.0.1"),
+  });
+  redirect("/portfolio");
+}
+
+function Entry({result}:{result?:string}){
+  return <main><section className="card entry">
+    <h1>Sign in to Verveschool</h1>
+    <p>Test workspace. Use the email your Scout invited.</p>
+    {result==="check"&&<p role="status">If the account is eligible, check your inbox for a code.</p>}
+    {result==="invalid"&&<p role="alert">That code didn’t work. Check the email and try a fresh code.</p>}
+    <form className="workflow-card" action={signInWithCode}>
+      <label className="field">Email<input name="email" type="email" autoComplete="email" maxLength={254} required/></label>
+      <label className="field">One-time code<input name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={10}/></label>
+      <button name="intent" value="verify" className="primary">Sign in</button>
+      <button name="intent" value="send">Get a new code</button>
+    </form>
+    <Link href="/">Workspace sign-in</Link>
+  </section></main>;
+}
+
 async function access(){
   if(backendConfig()?.mode!=="synthetic") notFound();
   const token=await session();
@@ -27,21 +63,31 @@ async function save(form:FormData){
   const token=await access();
   const op=String(form.get("op"));
   const person=String(form.get("person")||"");
-  if(person && !/^[a-f0-9-]{36}$/i.test(person)) notFound();
+  if(person && !validId(person)) notFound();
   if(!["invite","accept","revoke","profile","request","unlock","apply"].includes(op)) notFound();
   const details=op==="profile"?Object.fromEntries(Object.keys(fields).map(k=>[k,String(form.get(k)??"").trim()])):
     op==="unlock"?{note:form.get("note")}:{};
   const response=await request("/rest/v1/rpc/portfolio_action",token,{
     op,person:person||null,job:form.get("job"),details
   });
-  redirect("/portfolio?"+new URLSearchParams({person,result:response.ok?"saved":"failed"}));
+  let result=response.ok?"saved":"failed";
+  if(response.ok && op==="invite"){
+    const receipt=await response.json();
+    result=await issueCode(backendConfig(),process.env,request,receipt?.email,true);
+  }
+  redirect("/portfolio?"+new URLSearchParams({person,result}));
 }
 
 export default async function Portfolio({searchParams}:{searchParams:Promise<{person?:string;result?:string}>}){
-  const token=await access();
+  const config=backendConfig();
+  if(config?.mode!=="synthetic") notFound();
   const {person,result}=await searchParams;
+  if(person && (typeof person!=="string" || !validId(person))) notFound();
+  const codes=process.env.PORTFOLIO_TEST_OTP==="enabled";
+  const token=await session();
+  if(!token) return codes?<Entry result={result}/>:redirect("/");
   const roles=await request("/rest/v1/workspace_members?select=role&limit=1",token);
-  if(roles.status===401) redirect("/");
+  if(roles.status===401) return codes?<Entry result={result}/>:redirect("/");
   if(!roles.ok) throw Error("Unable to check workspace access");
   const [account]=await roles.json();
   if(account && account.role!=="scout") notFound();
@@ -67,15 +113,19 @@ export default async function Portfolio({searchParams}:{searchParams:Promise<{pe
       {scout?<Link href={person?"/portfolio":"/"}>{person?"All people":"Workspace"}</Link>:<span>Verveschool</span>}
       <SignOutButton/>
     </div>
-    <p className="notice">Test workspace. Use fictional details only. Invitations and applications stay here.</p>
-    {result&&<p role="status">{result==="saved"?"Saved.":"Could not save. Check your access and try again."}</p>}
+    <p className="notice">Test workspace. Use fictional details only. {codes?"Codes are restricted to approved test inboxes.":"Email is off."} Applications stay private.</p>
+    {result&&<p role="status">{result==="saved"?"Saved.":
+      result==="requested"?"Code requested. Ask the member to check their test inbox.":
+      result==="disabled"?"Invitation saved. No code was sent. Check the test inbox settings.":
+      result==="retry"?"Invitation saved. The code request failed. Try again.":
+      "Could not save. Check your access and try again."}</p>}
     {list&&response.ok&&<><h1>My portfolio</h1><Search people={data}/></>}
     {join&&<section className="card"><h1>Join Verveschool</h1><p>Use the verified email your Scout invited. If access was withdrawn, contact your Scout.</p>{action("accept","Accept invitation")}</section>}
     {!response.ok&&!join&&<p role="alert">Portfolio unavailable. Check your account and test database setup.</p>}
     {profile&&<>
       <h1>{profile.name}</h1>
       <p>{scout?"Membership · "+profile.membership:"Your Scout is "+profile.scout}</p>
-      {scout&&["not invited","expired","invited"].includes(profile.membership)&&action("invite",profile.membership==="not invited"?"Create invitation":"Renew invitation")}
+      {scout&&["not invited","expired","invited","cancelled"].includes(profile.membership)&&action("invite",profile.membership==="invited"&&result==="retry"?"Retry delivery":profile.membership==="invited"||profile.membership==="expired"?"Renew invitation":"Create invitation")}
       {scout&&<Link href={"/?view=team&section=candidates&record="+person}>Open Scout record</Link>}
       <section className="section">
         <h2>{scout?"Career profile":"My profile"}</h2>
@@ -103,8 +153,8 @@ export default async function Portfolio({searchParams}:{searchParams:Promise<{pe
         </article>)}
       </section>}
       {scout&&["active","invited"].includes(profile.membership)&&<details><summary>Manage access</summary>
-        <p>This removes access and unused unlocks. Linked accounts require manual review to restore.</p>
-        {action("revoke","Withdraw access")}
+        <p>{profile.membership==="invited"?"You can invite them again later.":"This removes access and unused unlocks. Linked accounts require manual review to restore."}</p>
+        {action("revoke",profile.membership==="invited"?"Cancel invitation":"Withdraw access")}
       </details>}
     </>}
   </main>
