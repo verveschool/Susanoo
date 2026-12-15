@@ -96,6 +96,7 @@ export default async function Home({
     );
   if (!access?.ok) throw new Error("Workspace connection unavailable");
   const members: Membership[] = await access.json();
+  if (!members.length && config.mode==="synthetic") return <main><section className="card entry"><h1>Member access</h1><a href="/portfolio">Open my profile</a><SignOutButton /></section></main>;
   if (!members.length)
     return (
       <main>
@@ -141,6 +142,7 @@ export default async function Home({
   if (view === "team" && key === "overview")
     return (
       <Shell view={view} section="overview" member={member}>
+        {config.mode==="synthetic" && member.role==="scout" && <a className="primary" href="/portfolio">My portfolio</a>}
         <ScoutWorkspace
           token={token}
           member={member}
