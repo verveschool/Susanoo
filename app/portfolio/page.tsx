@@ -98,7 +98,9 @@ export default async function Portfolio({searchParams}:{searchParams:Promise<{pe
   });
   const data=await response.json();
   const profile:Profile|null=response.ok&&!list?data:null;
-  const join=!scout&&!response.ok&&data?.message==="Active membership required";
+  const inactive=!scout&&!response.ok&&data?.message==="Active membership required";
+  const invitation=inactive?await request("/rest/v1/rpc/portfolio_action",token,{op:"invitation"}):null;
+  const join=invitation?.ok && (await invitation.json())===true;
   function action(op:string,label:string,job?:string){
     return <form action={save} className="workflow-card">
       {scout&&person&&<input type="hidden" name="person" value={person}/>}
@@ -120,8 +122,12 @@ export default async function Portfolio({searchParams}:{searchParams:Promise<{pe
       result==="retry"?"Invitation saved. The code request failed. Try again.":
       "Could not save. Check your access and try again."}</p>}
     {list&&response.ok&&<><h1>My portfolio</h1><Search people={data}/></>}
-    {join&&<section className="card"><h1>Join Verveschool</h1><p>Use the verified email your Scout invited. If access was withdrawn, contact your Scout.</p>{action("accept","Accept invitation")}</section>}
-    {!response.ok&&!join&&<p role="alert">Portfolio unavailable. Check your account and test database setup.</p>}
+    {join&&<section className="card"><h1>Join Verveschool</h1><p>Accept your Scout’s invitation to see opportunities and update your profile.</p>{action("accept","Accept invitation")}</section>}
+    {inactive&&invitation?.ok&&!join&&<section className="card">
+      <h1>No active invitation</h1>
+      <p>Check that you signed in with the email your Scout invited. If the email is right, ask your Scout to check your access.</p>
+    </section>}
+    {!response.ok&&!invitation?.ok&&<p role="alert">Portfolio unavailable. Check your account and test database setup.</p>}
     {profile&&<>
       <h1>{profile.name}</h1>
       <p>{scout?"Membership · "+profile.membership:"Your Scout is "+profile.scout}</p>

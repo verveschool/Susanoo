@@ -44,7 +44,17 @@ begin
        'industry',case when p.candidate_id is null then array_to_string(c.industries,', ') else p.industry end,
        'years',case when p.candidate_id is null then c.total_experience else p.years end,
        'languages',p.languages,'goal',p.goal,'achievements',p.achievements,
-       'preferences',p.preferences,'availability',p.availability) order by c.name)
+       'preferences',p.preferences,'availability',p.availability,
+       'requests',array(
+         select r.title from susanoo_private.access a
+         join susanoo_private.members m on m.candidate_id=a.candidate_id
+         join public.requirements r on r.id=a.requirement_id
+         where a.candidate_id=c.id and a.scout_id=sid and a.state='requested'
+           and m.scout_id=sid and m.revoked_at is null and m.account_id is not null
+           and (select status from public.workspace_requirement_states
+                where requirement_id=a.requirement_id order by version desc limit 1)='open'
+         order by a.requested_at,r.id
+       )) order by c.name)
        from public.candidates c left join susanoo_private.profile p on p.candidate_id=c.id where c.scout_id=sid),'[]');
    end if;
    select id,lower(btrim(email)) into cid,dest from public.candidates
@@ -70,7 +80,7 @@ begin
    if exists(select 1 from public.workspace_members where user_id=actor) or person is not null then
      raise exception 'Member account required';
    end if;
-   if op='accept' then
+   if op in ('accept','invitation') then
     select lower(btrim(email)) into mail from auth.users where id=actor and email_confirmed_at is not null;
     select c.id,c.scout_id into cid,sid from public.candidates c join susanoo_private.members m on m.candidate_id=c.id
       where m.invite_email=mail and lower(btrim(c.email))=mail and c.scout_id=m.scout_id
@@ -78,8 +88,10 @@ begin
        and exists(select 1 from public.workspace_members w where w.role='scout' and w.scout_id=m.scout_id)
       for update of c,m;
     if cid is null or (select count(*) from public.candidates where lower(btrim(email))=mail)<>1 then
+      if op='invitation' then return 'false'::jsonb; end if;
       raise exception 'Ask your Scout to check the invitation';
     end if;
+    if op='invitation' then return 'true'::jsonb; end if;
     update susanoo_private.members set account_id=actor,accepted_at=now() where candidate_id=cid and account_id is null;
     if not found then raise exception 'Invitation unavailable'; end if;
     return '"accepted"';
